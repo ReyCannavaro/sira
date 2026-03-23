@@ -4,8 +4,8 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft, Lightbulb, Play, RotateCcw, CheckCircle, XCircle,
-  AlertCircle, Zap, Flame, Loader2, ChevronRight, BookOpen,
-  Terminal, Eye, Maximize2, Minimize2, ArrowRight
+  AlertCircle, Zap, Flame, Loader2, ChevronRight, ArrowRight,
+  Terminal, BookOpen
 } from "lucide-react";
 
 interface Quest {
@@ -17,532 +17,486 @@ interface Quest {
   hints: { level: number; text: string }[];
   difficulty: string; exp_reward: number; order_index: number;
   prerequisite_quest_id: string | null;
+  validator_code?: string | null;
 }
-interface Region    { slug: string; name: string; color: string; }
-interface NextQuest { slug: string; title: string; difficulty: string; exp_reward: number; }
-interface LastAttempt { submitted_code: string; status: string; exp_earned: number; socratic_feedback: string | null; }
+interface Region    { slug: string; name: string; color: string }
+interface NextQuest { slug: string; title: string; difficulty: string; exp_reward: number }
+interface LastAttempt { submitted_code: string; status: string; exp_earned: number; socratic_feedback: string | null }
+interface TestResult  { passed: boolean; input: string; actual: string; expected: string; error?: string }
 type FeedbackStatus = "syntax_error" | "logic_error" | "passed_dirty" | "passed_clean" | null;
 
-const DIFF_LABEL: Record<string, string> = { easy: "Mudah", normal: "Normal", hard: "Sulit", expert: "Expert" };
-const DIFF_COLOR: Record<string, string> = { easy: "#34D399", normal: "#22D3EE", hard: "#A78BFA", expert: "#F59E0B" };
+const DIFF_COLOR: Record<string, string> = { easy:"#34D399", normal:"#22D3EE", hard:"#A78BFA", expert:"#F59E0B" };
+const DIFF_LABEL: Record<string, string> = { easy:"Mudah", normal:"Normal", hard:"Sulit", expert:"Expert" };
 
-function isHTMLCode(src: string) {
-  const t = src.trim().toLowerCase();
-  return t.startsWith("<!doctype") || t.startsWith("<html") || t.startsWith("<head") || t.startsWith("<body");
+declare global {
+  interface Window {
+    monaco: {
+      editor: {
+        create: (el: HTMLElement, opts: object) => MonacoInstance
+        defineTheme: (name: string, data: object) => void
+      }
+    }
+    require: {
+      (deps: string[], cb: (m: Window['monaco']) => void): void
+      config: (o: object) => void
+    }
+  }
+}
+interface MonacoInstance {
+  getValue: () => string
+  setValue: (v: string) => void
+  onDidChangeModelContent: (fn: () => void) => { dispose: () => void }
+  layout: () => void
+  dispose: () => void
 }
 
-function CodeEditor({ value, onChange, disabled }: {
-  value: string; onChange: (v: string) => void; disabled?: boolean;
-}) {
-  const taRef  = useRef<HTMLTextAreaElement>(null);
-  const lnRef  = useRef<HTMLDivElement>(null);
-  const lines  = value.split("\n").length;
+function useMonacoEditor(
+  containerRef: React.RefObject<HTMLDivElement | null>,
+  initialValue: string,
+  onChange: (v: string) => void,
+  language: string
+) {
+  const editorRef = useRef<MonacoInstance | null>(null);
+  const [ready, setReady] = useState(false);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
 
-  const syncScroll = useCallback(() => {
-    if (taRef.current && lnRef.current)
-      lnRef.current.scrollTop = taRef.current.scrollTop;
+  useEffect(() => {
+    let disposed = false;
+    let editor: MonacoInstance | null = null;
+
+    const init = (monaco: Window['monaco']) => {
+      if (!containerRef.current || disposed) return;
+      if (containerRef.current.querySelector('.monaco-editor')) return; // already init
+
+      monaco.editor.defineTheme("sira", {
+        base: "vs-dark", inherit: true,
+        rules: [
+          { token: "comment",  foreground: "546e7a", fontStyle: "italic" },
+          { token: "keyword",  foreground: "c792ea" },
+          { token: "string",   foreground: "c3e88d" },
+          { token: "number",   foreground: "f78c6c" },
+          { token: "type",     foreground: "ffcb6b" },
+          { token: "function", foreground: "82aaff" },
+          { token: "variable", foreground: "eeffff" },
+          { token: "operator", foreground: "89ddff" },
+        ],
+        colors: {
+          "editor.background":              "#0A0E1A",
+          "editor.foreground":              "#EEFFFF",
+          "editor.lineHighlightBackground": "#0D1526",
+          "editor.selectionBackground":     "#1A3A5C",
+          "editorLineNumber.foreground":    "#2A3550",
+          "editorLineNumber.activeForeground": "#5C7CA0",
+          "editorCursor.foreground":        "#80CBC4",
+          "editorIndentGuide.background1":  "#1A2540",
+          "editorBracketMatch.background":  "#1A3A5C80",
+          "editorBracketMatch.border":      "#80CBC4",
+          "editorGutter.background":        "#080C18",
+          "scrollbarSlider.background":     "#1A2540",
+          "scrollbarSlider.hoverBackground":"#243050",
+          "editor.findMatchBackground":     "#F78C6C40",
+        },
+      });
+
+      editor = monaco.editor.create(containerRef.current!, {
+        value: initialValue,
+        language: language === "python" ? "python" : "javascript",
+        theme: "sira",
+        fontSize: 14,
+        fontFamily: "'JetBrains Mono', 'Cascadia Code', 'Fira Code', monospace",
+        fontLigatures: true,
+        lineNumbers: "on",
+        minimap: { enabled: false },
+        scrollBeyondLastLine: false,
+        automaticLayout: true,
+        tabSize: 2,
+        insertSpaces: true,
+        wordWrap: "on",
+        bracketPairColorization: { enabled: true },
+        guides: { bracketPairs: true, indentation: true },
+        suggest: { showKeywords: true, showSnippets: true },
+        quickSuggestions: { other: true, comments: false, strings: false },
+        scrollbar: { verticalScrollbarSize: 4, horizontalScrollbarSize: 4 },
+        padding: { top: 14, bottom: 14 },
+        overviewRulerBorder: false,
+        renderLineHighlight: "gutter",
+        contextmenu: false,
+      });
+
+      editorRef.current = editor;
+      setReady(true);
+      editor.onDidChangeModelContent(() => {
+        if (!disposed) onChangeRef.current(editor!.getValue());
+      });
+    };
+
+    if (typeof window !== 'undefined') {
+      if (window.monaco) {
+        init(window.monaco);
+      } else if (!document.getElementById('monaco-loader')) {
+        const s = document.createElement('script');
+        s.id = 'monaco-loader';
+        s.src = 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs/loader.min.js';
+        s.onload = () => {
+          window.require.config({ paths: { vs: 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs' } });
+          window.require(['vs/editor/editor.main'], (m) => {
+            window.monaco = m;
+            init(m);
+          });
+        };
+        document.head.appendChild(s);
+      } else {
+        const poll = setInterval(() => {
+          if (window.monaco) { clearInterval(poll); init(window.monaco); }
+        }, 100);
+      }
+    }
+
+    return () => {
+      disposed = true;
+      if (editorRef.current) { editorRef.current.dispose(); editorRef.current = null; }
+    };
   }, []);
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Tab") {
-      e.preventDefault();
-      const ta = e.currentTarget;
-      const s  = ta.selectionStart;
-      const nv = value.slice(0, s) + "  " + value.slice(ta.selectionEnd);
-      onChange(nv);
-      requestAnimationFrame(() => { ta.selectionStart = ta.selectionEnd = s + 2; });
+  const setValue = useCallback((v: string) => {
+    if (editorRef.current && editorRef.current.getValue() !== v) {
+      editorRef.current.setValue(v);
     }
-  };
+  }, []);
 
+  return { ready, setValue };
+}
+
+function ExpPopup({ exp, streak, leveledUp, newLevel }: { exp: number; streak: number; leveledUp: boolean; newLevel: number }) {
   return (
-    <div style={{ flex: 1, display: "flex", overflow: "hidden", background: "#060C18", minHeight: 0 }}>
-      <div ref={lnRef} style={{
-        width: 46, flexShrink: 0, overflowY: "hidden",
-        background: "#070D1A", borderRight: "1px solid #0F1C2E",
-        paddingTop: 16, userSelect: "none",
-      }}>
-        {Array.from({ length: lines }, (_, i) => (
-          <div key={i} style={{
-            fontSize: 11, lineHeight: "1.7em", paddingRight: 12,
-            textAlign: "right", color: "#1E2D42",
-            fontFamily: "var(--font-jetbrains-mono)",
-          }}>
-            {i + 1}
-          </div>
-        ))}
+    <div style={{ position:"fixed", bottom:72, right:20, zIndex:1000, display:"flex", flexDirection:"column", gap:8, animation:"slideIn .35s ease" }}>
+      <div style={{ background:"linear-gradient(135deg,#0D2418,#162E20)", border:"1px solid #34D39940", borderRadius:12, padding:"10px 16px", display:"flex", alignItems:"center", gap:10 }}>
+        <Zap size={16} color="#34D399" fill="#34D399" />
+        <span style={{ color:"#34D399", fontWeight:700, fontSize:14 }}>+{exp} EXP</span>
       </div>
-      <textarea
-        ref={taRef}
-        value={value}
-        onChange={e => onChange(e.target.value)}
-        onKeyDown={handleKeyDown}
-        onScroll={syncScroll}
-        disabled={disabled}
-        spellCheck={false} autoComplete="off" autoCorrect="off" autoCapitalize="off"
-        style={{
-          flex: 1, resize: "none", border: "none", outline: "none",
-          background: "transparent", color: "#E2E8F0",
-          fontFamily: "var(--font-jetbrains-mono)", fontSize: 13,
-          lineHeight: "1.7em", padding: "16px 18px", overflowY: "auto",
-          opacity: disabled ? 0.6 : 1,
-        }}
-      />
+      {streak > 1 && (
+        <div style={{ background:"linear-gradient(135deg,#1F1500,#2A1A00)", border:"1px solid #F59E0B40", borderRadius:12, padding:"8px 14px", display:"flex", alignItems:"center", gap:8 }}>
+          <Flame size={13} color="#F59E0B" />
+          <span style={{ color:"#F59E0B", fontSize:12, fontWeight:600 }}>{streak} hari streak!</span>
+        </div>
+      )}
+      {leveledUp && (
+        <div style={{ background:"linear-gradient(135deg,#180F2E,#1E1040)", border:"1px solid #A78BFA40", borderRadius:12, padding:"8px 14px", display:"flex", alignItems:"center", gap:8 }}>
+          <span>⚡</span>
+          <span style={{ color:"#A78BFA", fontSize:12, fontWeight:600 }}>Level Up → {newLevel}!</span>
+        </div>
+      )}
     </div>
   );
 }
 
-function LivePreview({ code }: { code: string }) {
-  const [show, setShow] = useState(false);
+function TestRow({ r, i }: { r: TestResult; i: number }) {
+  const [open, setOpen] = useState(!r.passed);
+  const c = r.passed ? "#34D399" : "#F87171";
+  const bg = r.passed ? "#0A1F10" : "#1F0A0A";
+  const border = r.passed ? "#1A3A20" : "#3A1A1A";
   return (
-    <div style={{ borderTop: "1px solid #0F1C2E" }}>
-      <button onClick={() => setShow(v => !v)} style={{
-        display: "flex", alignItems: "center", gap: 6, width: "100%",
-        padding: "8px 14px", background: "none", border: "none", cursor: "pointer",
-        color: "#334155", fontSize: 11, fontFamily: "var(--font-geist-mono)",
-      }}>
-        {show ? <Minimize2 size={11} /> : <Eye size={11} />}
-        {show ? "Sembunyikan Preview" : "Lihat Preview"}
+    <div style={{ borderRadius:8, border:`1px solid ${border}`, marginBottom:6, overflow:"hidden" }}>
+      <button onClick={() => setOpen(o => !o)} style={{ width:"100%", display:"flex", alignItems:"center", gap:10, padding:"8px 12px", background:bg, border:"none", cursor:"pointer", color:c }}>
+        {r.passed ? <CheckCircle size={13}/> : <XCircle size={13}/>}
+        <span style={{ fontSize:12, fontWeight:600 }}>Test {i + 1}</span>
+        {r.input && <span style={{ fontSize:11, color:"#3A4F6A", flex:1, textAlign:"left", fontFamily:"monospace", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{r.input}</span>}
+        <ChevronRight size={11} color="#3A4F6A" style={{ transform: open ? "rotate(90deg)" : "none", transition:"transform .2s", flexShrink:0 }} />
       </button>
-      {show && (
-        <iframe
-          srcDoc={code}
-          sandbox="allow-scripts"
-          style={{ width: "100%", height: 220, border: "none", background: "#fff", display: "block" }}
-          title="preview"
-        />
+      {open && (
+        <div style={{ padding:"8px 12px", background:"#07090F", borderTop:`1px solid ${border}` }}>
+          {r.error && !r.passed && <div style={{ fontSize:11, color:"#F87171", fontFamily:"monospace", marginBottom:6 }}>⚠ {r.error}</div>}
+          <div style={{ display:"grid", gridTemplateColumns:"80px 1fr", gap:"3px 8px", fontSize:11, fontFamily:"monospace" }}>
+            <span style={{ color:"#3A4F6A" }}>Output:</span>
+            <span style={{ color: r.passed ? "#34D399" : "#F87171", wordBreak:"break-all" }}>{r.actual || "(kosong)"}</span>
+            <span style={{ color:"#3A4F6A" }}>Expected:</span>
+            <span style={{ color:"#5C7CA0", wordBreak:"break-all" }}>{r.expected}</span>
+          </div>
+        </div>
       )}
     </div>
   );
 }
 
-function FeedbackPanel({ status, text, expEarned, isRetry }: {
-  status: FeedbackStatus; text: string; expEarned?: number; isRetry: boolean;
-}) {
-  if (!status || !text) return null;
-
+function Feedback({ status, text, exp, isRetry }: { status: FeedbackStatus; text: string; exp: number; isRetry: boolean }) {
+  if (!status) return null;
   const cfg = {
-    syntax_error:  { color: "#F87171", label: "Syntax Error",       Icon: XCircle      },
-    logic_error:   { color: "#FBBF24", label: "Logika Belum Tepat", Icon: AlertCircle  },
-    passed_dirty:  { color: "#F59E0B", label: "Hampir Sempurna!",   Icon: AlertCircle  },
-    passed_clean:  { color: "#34D399", label: "Quest Selesai!",     Icon: CheckCircle  },
-  }[status];
-  if (!cfg) return null;
-  const { Icon } = cfg;
-
+    passed_clean: { icon:<CheckCircle size={14}/>, color:"#34D399", bg:"#0A1F10", border:"#1A3A20", label:"Kode Bersih! ✓" },
+    passed_dirty:  { icon:<CheckCircle size={14}/>, color:"#22D3EE", bg:"#091A20", border:"#1A3040", label:"Quest Selesai!" },
+    logic_error:   { icon:<XCircle    size={14}/>, color:"#F87171", bg:"#1F0909", border:"#3A1414", label:"Logika Belum Tepat" },
+    syntax_error:  { icon:<AlertCircle size={14}/>, color:"#F59E0B", bg:"#1F1409", border:"#3A2814", label:"Kesalahan Sintaks" },
+  }[status]!;
   return (
-    <div style={{ borderRadius: 12, overflow: "hidden", border: `1px solid ${cfg.color}33`, animation: "slide-up .3s ease" }}>
-      <div style={{ height: 3, background: `linear-gradient(90deg, ${cfg.color}, ${cfg.color}55)` }} />
-      <div style={{ padding: "14px 16px", background: `${cfg.color}08` }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-          <Icon size={14} color={cfg.color} strokeWidth={2} />
-          <span style={{ fontFamily: "var(--font-geist-mono)", fontSize: 12, fontWeight: 700, color: cfg.color }}>
-            {cfg.label}
-          </span>
-          {(status === "passed_clean" || status === "passed_dirty") && expEarned !== undefined && (
-            <span style={{ marginLeft: "auto", fontFamily: "var(--font-geist-mono)", fontSize: 11, fontWeight: 700, color: "#34D399" }}>
-              {expEarned > 0 ? `+${expEarned} EXP` : isRetry ? "Clean Code Bonus!" : ""}
-            </span>
-          )}
-        </div>
-        <p style={{ fontSize: 12, color: "#94A3B8", lineHeight: 1.7, fontFamily: "var(--font-jetbrains-mono)" }}>
-          {text}
-        </p>
+    <div style={{ borderRadius:10, border:`1px solid ${cfg.border}`, background:cfg.bg, padding:"11px 14px", animation:"fadeUp .3s ease" }}>
+      <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:5 }}>
+        <span style={{ color:cfg.color }}>{cfg.icon}</span>
+        <span style={{ color:cfg.color, fontWeight:700, fontSize:12 }}>{cfg.label}</span>
+        {exp > 0 && <span style={{ marginLeft:"auto", color:"#34D399", fontSize:12, fontWeight:700 }}>+{exp} EXP</span>}
+        {exp === 0 && isRetry && <span style={{ marginLeft:"auto", color:"#3A4F6A", fontSize:11 }}>+25 clean code bonus</span>}
       </div>
+      <p style={{ margin:0, fontSize:12, color:"#5C7CA0", lineHeight:1.65 }}>{text}</p>
     </div>
   );
 }
 
-function InstructionSteps({ text }: { text: string }) {
-  const steps = text.split(/\n+/).filter(l => l.trim());
-  if (steps.length <= 1) {
-    return (
-      <p style={{ fontSize: 13, color: "#94A3B8", lineHeight: 1.8, whiteSpace: "pre-wrap" }}>
-        {text}
-      </p>
-    );
-  }
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-      {steps.map((step, i) => (
-        <div key={i} style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
-          <div style={{
-            width: 22, height: 22, borderRadius: "50%", flexShrink: 0,
-            background: "#0F1C2E", border: "1px solid #1E2D42",
-            display: "flex", alignItems: "center", justifyContent: "center",
-            fontSize: 10, fontFamily: "var(--font-geist-mono)", fontWeight: 700, color: "#334155",
-            marginTop: 1,
-          }}>
-            {i + 1}
-          </div>
-          <p style={{ fontSize: 13, color: "#94A3B8", lineHeight: 1.7, flex: 1 }}>
-            {step.replace(/^\d+\.\s*/, "").replace(/^[-•]\s*/, "")}
-          </p>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function ExpPopup({ data }: { data: { exp: number; streak: number; leveledUp: boolean; newLevel: number } }) {
-  return (
-    <div style={{
-      position: "fixed", top: 72, right: 24, zIndex: 100,
-      display: "flex", flexDirection: "column", gap: 10,
-      animation: "exp-slide-in .4s cubic-bezier(.16,1,.3,1)",
-      pointerEvents: "none",
-    }}>
-      {data.leveledUp && (
-        <div style={{
-          padding: "14px 22px", borderRadius: 14,
-          background: "linear-gradient(135deg, rgba(34,211,238,0.15), rgba(167,139,250,0.12))",
-          border: "1px solid rgba(34,211,238,0.4)",
-          textAlign: "center",
-        }}>
-          <p style={{ fontFamily: "var(--font-geist-mono)", fontSize: 11, color: "#22D3EE", letterSpacing: "0.12em", marginBottom: 4 }}>LEVEL UP!</p>
-          <p style={{ fontFamily: "var(--font-geist-mono)", fontSize: 28, fontWeight: 800, color: "#F1F5F9", lineHeight: 1 }}>Level {data.newLevel}</p>
-        </div>
-      )}
-      <div style={{
-        padding: "12px 18px", borderRadius: 12,
-        background: "rgba(8,14,26,0.97)", border: "1px solid #1A2535",
-        display: "flex", flexDirection: "column", gap: 6,
-      }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <div style={{
-            width: 36, height: 36, borderRadius: "50%",
-            background: "rgba(52,211,153,0.15)", border: "1.5px solid #34D399",
-            display: "flex", alignItems: "center", justifyContent: "center",
-          }}>
-            <Zap size={16} color="#34D399" strokeWidth={1.75} />
-          </div>
-          <div>
-            <p style={{ fontSize: 10, color: "#475569", marginBottom: 1 }}>EXP DIPEROLEH</p>
-            <p style={{ fontFamily: "var(--font-geist-mono)", fontSize: 22, fontWeight: 800, color: "#34D399", lineHeight: 1 }}>+{data.exp}</p>
-          </div>
-        </div>
-        {data.streak > 1 && (
-          <div style={{ display: "flex", alignItems: "center", gap: 6, paddingTop: 6, borderTop: "1px solid #1A2535" }}>
-            <Flame size={14} color="#F59E0B" strokeWidth={1.75} />
-            <span style={{ fontSize: 11, color: "#F59E0B", fontFamily: "var(--font-geist-mono)", fontWeight: 700 }}>
-              {data.streak} hari berturut-turut!
-            </span>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-export default function QuestEditorClient({ quest, region, lastAttempt, isFirstPass, userId, nextQuest }: {
+export default function QuestEditorClient({
+  quest, region, lastAttempt, isFirstPass, nextQuest
+}: {
   quest: Quest; region: Region; lastAttempt: LastAttempt | null;
   isFirstPass: boolean; userId: string; nextQuest: NextQuest | null;
 }) {
   const router = useRouter();
+  const editorContainerRef = useRef<HTMLDivElement>(null);
 
-  const initCode = lastAttempt?.submitted_code ?? quest.starter_code ?? "";
-  const [code,        setCode]        = useState(initCode);
+  const [code,        setCode]        = useState(lastAttempt?.submitted_code ?? quest.starter_code ?? "");
   const [feedback,    setFeedback]    = useState<{ status: FeedbackStatus; text: string; exp: number } | null>(null);
+  const [testResults, setTestResults] = useState<TestResult[]>([]);
   const [submitting,  setSubmitting]  = useState(false);
   const [hintsUsed,   setHintsUsed]   = useState(0);
-  const [hintVisible, setHintVisible] = useState<string | null>(null);
+  const [hintText,    setHintText]    = useState<string | null>(null);
   const [startTime]                   = useState(Date.now());
-  const [output,      setOutput]      = useState<string | null>(null);
+  const [runOutput,   setRunOutput]   = useState<string | null>(null);
+  const [panel,       setPanel]       = useState<"instructions" | "output">("instructions");
   const [expPopup,    setExpPopup]    = useState<{ exp: number; streak: number; leveledUp: boolean; newLevel: number } | null>(null);
-  const [activePanel, setActivePanel] = useState<"instructions" | "output">("instructions");
 
+  const isPython    = quest.language === "python";
   const isRetry     = !isFirstPass;
-  const hintsLeft   = quest.hints.length - hintsUsed;
-  const regionColor = region.color || "#22D3EE";
+  const hintsLeft   = (quest.hints?.length ?? 0) - hintsUsed;
   const passed      = feedback?.status === "passed_clean" || feedback?.status === "passed_dirty";
-  const isHTML      = isHTMLCode(code);
+  const regionColor = region.color || "#22D3EE";
 
-  // ── Browser preview run (RUN button) ────────────────────────────
-  const handleRun = () => {
-    if (!code.trim()) return;
-    setActivePanel("output");
+  const { ready: editorReady, setValue: setEditorValue } = useMonacoEditor(
+    editorContainerRef, code, setCode, quest.language
+  );
 
-    if (isHTML) {
-      setOutput(code);
+  const handleRun = useCallback(() => {
+    setPanel("output");
+    if (isPython) {
+      setRunOutput("▶ Python dijalankan di server saat Submit.\nGunakan Submit untuk melihat hasil sebenarnya.");
       return;
     }
-
     const logs: string[] = [];
     const fc = {
-      log:   (...a: unknown[]) => logs.push(a.map(String).join(" ")),
-      error: (...a: unknown[]) => logs.push(a.map(String).join(" ")),
-      warn:  (...a: unknown[]) => logs.push(a.map(String).join(" ")),
+      log:   (...a: unknown[]) => logs.push(a.map(x => typeof x === 'object' ? JSON.stringify(x) : String(x)).join(" ")),
+      error: (...a: unknown[]) => logs.push("[err] " + a.map(String).join(" ")),
+      warn:  (...a: unknown[]) => logs.push("[warn] " + a.map(String).join(" ")),
     };
     try {
-      const domMock = "var document={getElementById:function(){return{style:{},innerHTML:'',textContent:'',classList:{add:function(){},remove:function(){},toggle:function(){return false;},contains:function(){return false;}},addEventListener:function(){}};},querySelector:function(){return{style:{},innerHTML:'',textContent:'',classList:{add:function(){},remove:function(){},toggle:function(){},contains:function(){return false;}},addEventListener:function(){}};},querySelectorAll:function(){return[];},createElement:function(t){return{tagName:t,style:{},classList:{add:function(){},remove:function(){}},appendChild:function(){},addEventListener:function(){}};},body:{appendChild:function(){},innerHTML:''}};var window={document:document};";
-      new Function("console", domMock + "\n" + code)(fc);
-      setOutput(logs.join("\n") || "(tidak ada output — tambahkan console.log untuk preview)");
+      const dom = `var document={getElementById:function(){var s={};return{style:s,innerHTML:'',textContent:'',value:'',classList:{_c:new Set,toggle:function(c){this._c.has(c)?this._c.delete(c):this._c.add(c);return this._c.has(c)},add:function(c){this._c.add(c)},remove:function(c){this._c.delete(c)},contains:function(c){return this._c.has(c)}},addEventListener:function(e,fn){s['_'+e]=fn},click:function(){if(s['_click'])s['_click']()}}},querySelector:function(){return{style:{},innerHTML:'',textContent:'',classList:{toggle:function(){},add:function(){},remove:function(){},contains:function(){return false}},addEventListener:function(){}}},querySelectorAll:function(){return[]},createElement:function(t){return{tagName:t,style:{},classList:{add:function(){},remove:function(){}},appendChild:function(){},addEventListener:function(){}}},body:{appendChild:function(){},innerHTML:''}};var window={document:document,localStorage:{getItem:function(){return null},setItem:function(){},removeItem:function(){}}};`;
+      new Function("console", dom + "\n" + code)(fc);
+      setRunOutput(logs.join("\n") || "// Tidak ada output\n// Tambahkan console.log() untuk melihat hasil");
     } catch (e: unknown) {
-      setOutput(e instanceof Error ? e.message : String(e));
+      setRunOutput("// " + (e instanceof Error ? e.message : String(e)));
     }
-  };
+  }, [code, isPython]);
 
-  // ── Submit ke server (server yang execute + grade) ────────────────
   const handleSubmit = async () => {
     if (submitting || !code.trim()) return;
     setSubmitting(true);
     setFeedback(null);
-    setOutput(null);
-    const durationSec = Math.round((Date.now() - startTime) / 1000);
-
+    setTestResults([]);
+    setRunOutput(null);
+    const dur = Math.round((Date.now() - startTime) / 1000);
     try {
-      const res  = await fetch("/api/quests/submit", {
-        method: "POST", headers: { "Content-Type": "application/json" },
+      const res = await fetch("/api/quests/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           quest_id: quest.id,
           submitted_code: code,
           hints_used_count: hintsUsed,
-          duration_sec: durationSec,
+          duration_sec: dur,
         }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        setFeedback({ status: "syntax_error", text: data.error ?? "Terjadi kesalahan.", exp: 0 });
+        setFeedback({ status: "syntax_error", text: data.error ?? "Terjadi kesalahan server.", exp: 0 });
+        setPanel("output");
         return;
       }
       const d = data.data;
-      // Tampilkan output dari server
-      if (d?.execution_output) {
-        setOutput(d.execution_output);
-        setActivePanel("output");
-      }
       setFeedback({ status: d?.status as FeedbackStatus, text: d?.socratic_feedback ?? "", exp: d?.exp_earned ?? 0 });
-
+      if (d?.test_results?.length) {
+        setTestResults(d.test_results);
+        setPanel("output");
+      }
       const isPassed = d?.status === "passed_clean" || d?.status === "passed_dirty";
       if (isPassed && (d?.exp_earned ?? 0) > 0) {
         setExpPopup({ exp: d.exp_earned, streak: d.current_streak ?? 0, leveledUp: d.leveled_up ?? false, newLevel: d.new_level ?? 1 });
-        setTimeout(() => setExpPopup(null), 4000);
+        setTimeout(() => setExpPopup(null), 4500);
       }
       if (isPassed) {
-        fetch('/api/badges/award', { method: 'POST' })
-          .then(r => r.json())
-          .then(d => {
-            if (d.data?.awarded?.length > 0) {
-              console.log('Badges awarded:', d.data.awarded)
-            }
-          })
-          .catch(() => {})
-        setTimeout(() => router.refresh(), 2000)
-      };
-    } catch (e) {
-      setFeedback({ status: "syntax_error", text: "Koneksi gagal. Coba lagi.", exp: 0 });
+        fetch("/api/badges/award", { method: "POST" }).catch(() => {});
+        setTimeout(() => router.refresh(), 2000);
+      }
+    } catch {
+      setFeedback({ status: "syntax_error", text: "Koneksi gagal. Periksa internet dan coba lagi.", exp: 0 });
+      setPanel("output");
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleHint = () => {
-    const hint = quest.hints[hintsUsed];
-    if (!hint) return;
-    setHintVisible(hint.text);
+    const h = quest.hints?.[hintsUsed];
+    if (!h) return;
+    setHintText(h.text);
     setHintsUsed(n => n + 1);
-    setActivePanel("instructions");
+    setPanel("instructions");
   };
 
   const handleReset = () => {
-    setCode(quest.starter_code ?? "");
+    const starter = quest.starter_code ?? "";
+    setCode(starter);
+    setEditorValue(starter);
     setFeedback(null);
-    setOutput(null);
+    setRunOutput(null);
+    setTestResults([]);
   };
 
   return (
-    <div style={{ height: "100vh", background: "#080F1C", color: "#F8FAFC", display: "flex", flexDirection: "column", overflow: "hidden" }}>
+    <div style={{ height:"100vh", background:"#07090F", color:"#CDD9E5", display:"flex", flexDirection:"column", overflow:"hidden", fontFamily:"-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif" }}>
+      {expPopup && <ExpPopup {...expPopup} />}
 
-      {expPopup && <ExpPopup data={expPopup} />}
-
-      <div style={{
-        height: 50, flexShrink: 0,
-        display: "flex", alignItems: "center", justifyContent: "space-between",
-        padding: "0 16px", background: "#070D1A",
-        borderBottom: `1px solid ${regionColor}22`,
-      }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <button onClick={() => router.push("/adventure")} style={{
-            display: "flex", alignItems: "center", gap: 5,
-            background: "none", border: "1px solid #1A2535", borderRadius: 7,
-            padding: "4px 10px", color: "#475569", cursor: "pointer", fontSize: 12,
-            transition: "all .2s",
-          }}
-            onMouseEnter={e => { (e.currentTarget as HTMLElement).style.borderColor = "#334155"; (e.currentTarget as HTMLElement).style.color = "#94A3B8"; }}
-            onMouseLeave={e => { (e.currentTarget as HTMLElement).style.borderColor = "#1A2535"; (e.currentTarget as HTMLElement).style.color = "#475569"; }}
-          >
-            <ArrowLeft size={12} strokeWidth={2} /> Peta
-          </button>
-
-          <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-            <span style={{ fontSize: 11, color: "#263348" }}>{region.name}</span>
-            <ChevronRight size={11} color="#263348" />
-            <span style={{ fontSize: 12, fontFamily: "var(--font-geist-mono)", fontWeight: 600, color: "#64748B" }}>
-              #{quest.order_index} {quest.title}
-            </span>
-          </div>
-
-          {isRetry && (
-            <span style={{ padding: "1px 7px", borderRadius: 5, background: "#F59E0B14", border: "1px solid #F59E0B33", fontSize: 9, color: "#F59E0B", fontFamily: "var(--font-geist-mono)", fontWeight: 700 }}>
-              RETRY
-            </span>
-          )}
-        </div>
-
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <span style={{
-            padding: "2px 8px", borderRadius: 99,
-            border: `1px solid ${DIFF_COLOR[quest.difficulty] ?? "#94A3B8"}44`,
-            background: `${DIFF_COLOR[quest.difficulty] ?? "#94A3B8"}12`,
-            color: DIFF_COLOR[quest.difficulty] ?? "#94A3B8",
-            fontSize: 10, fontFamily: "var(--font-geist-mono)", fontWeight: 700,
-          }}>
+      <div style={{ height:44, background:"#0A0E1A", borderBottom:"1px solid #141C30", display:"flex", alignItems:"center", padding:"0 14px", gap:10, flexShrink:0 }}>
+        <button onClick={() => router.push("/adventure")}
+          style={{ display:"flex", alignItems:"center", gap:6, background:"none", border:"none", color:"#3A4F6A", cursor:"pointer", fontSize:13, padding:"4px 8px", borderRadius:6 }}
+          onMouseEnter={e => (e.currentTarget.style.color = "#CDD9E5")}
+          onMouseLeave={e => (e.currentTarget.style.color = "#3A4F6A")}>
+          <ArrowLeft size={13}/> Peta
+        </button>
+        <span style={{ color:"#141C30" }}>│</span>
+        <span style={{ fontSize:12, color:"#3A4F6A" }}>{region.name}</span>
+        <span style={{ color:"#141C30" }}>›</span>
+        <span style={{ fontSize:12, color:regionColor, fontWeight:600 }}>#{quest.order_index} {quest.title}</span>
+        <div style={{ marginLeft:"auto", display:"flex", alignItems:"center", gap:8 }}>
+          <span style={{ fontSize:11, color: DIFF_COLOR[quest.difficulty] ?? "#3A4F6A", background:(DIFF_COLOR[quest.difficulty]??"#3A4F6A")+"18", padding:"2px 8px", borderRadius:99, border:`1px solid ${DIFF_COLOR[quest.difficulty]??"#3A4F6A"}30` }}>
             {DIFF_LABEL[quest.difficulty] ?? quest.difficulty}
           </span>
-          <span style={{ padding: "2px 8px", borderRadius: 99, border: `1px solid ${regionColor}44`, background: `${regionColor}12`, color: regionColor, fontSize: 10, fontFamily: "var(--font-geist-mono)", fontWeight: 700 }}>
-            {isRetry ? "+0 / +25" : `+${quest.exp_reward}`} EXP
-          </span>
-          <span style={{ display: "flex", alignItems: "center", gap: 5, padding: "2px 8px", borderRadius: 99, border: "1px solid #1A2535", background: "#0B1524", fontSize: 10, fontFamily: "var(--font-geist-mono)", color: "#475569" }}>
-            {quest.language === "python" ? "Python" : quest.language === "javascript" ? "JavaScript" : "HTML"}
+          <span style={{ fontSize:11, color:"#34D399", background:"#34D39918", padding:"2px 8px", borderRadius:99, border:"1px solid #34D39930" }}>+{quest.exp_reward} EXP</span>
+          <span style={{ fontSize:11, padding:"2px 8px", borderRadius:99, border:"1px solid #141C30",
+            color: quest.language === "python" ? "#3B82F6" : "#F7DF1E", background: quest.language === "python" ? "#3B82F618" : "#F7DF1E18"
+          }}>
+            {quest.language === "python" ? "Python" : "JavaScript"}
           </span>
         </div>
       </div>
 
-      <div style={{ flex: 1, display: "flex", overflow: "hidden", minHeight: 0 }}>
-
-        <div style={{
-          width: 340, flexShrink: 0, display: "flex", flexDirection: "column",
-          background: "#070D1A", borderRight: "1px solid #0F1C2E",
-          overflow: "hidden",
-        }}>
-          <div style={{ display: "flex", borderBottom: "1px solid #0F1C2E", flexShrink: 0 }}>
-            {[
-              { id: "instructions", label: "Instruksi", Icon: BookOpen },
-              { id: "output",       label: "Output",    Icon: Terminal  },
-            ].map(({ id, label, Icon }) => (
-              <button key={id} onClick={() => setActivePanel(id as typeof activePanel)} style={{
-                flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
-                padding: "10px 0", border: "none", cursor: "pointer",
-                background: activePanel === id ? "#080F1C" : "transparent",
-                color: activePanel === id ? regionColor : "#334155",
-                borderBottom: `2px solid ${activePanel === id ? regionColor : "transparent"}`,
-                fontFamily: "var(--font-geist-mono)", fontSize: 10, fontWeight: 700,
-                letterSpacing: "0.08em", transition: "all .15s",
+      <div style={{ flex:1, display:"flex", overflow:"hidden" }}>
+        <div style={{ width:360, flexShrink:0, background:"#0A0E1A", borderRight:"1px solid #141C30", display:"flex", flexDirection:"column", overflow:"hidden" }}>
+          <div style={{ display:"flex", borderBottom:"1px solid #141C30", flexShrink:0 }}>
+            {(["instructions","output"] as const).map(tab => (
+              <button key={tab} onClick={() => setPanel(tab)} style={{
+                flex:1, height:36, border:"none", cursor:"pointer", fontSize:12,
+                fontWeight: panel===tab ? 600 : 400,
+                background: "none",
+                color: panel===tab ? "#CDD9E5" : "#3A4F6A",
+                borderBottom: panel===tab ? `2px solid ${regionColor}` : "2px solid transparent",
+                display:"flex", alignItems:"center", justifyContent:"center", gap:6,
+                transition:"color .15s",
               }}>
-                <Icon size={11} strokeWidth={activePanel === id ? 2 : 1.75} />
-                {label.toUpperCase()}
-                {id === "output" && output !== null && (
-                  <span style={{ width: 5, height: 5, borderRadius: "50%", background: regionColor, display: "inline-block" }} />
-                )}
+                {tab === "instructions" ? <><BookOpen size={11}/>Instruksi</> : <><Terminal size={11}/>Output</>}
               </button>
             ))}
           </div>
 
-          <div style={{ flex: 1, overflowY: "auto", padding: "18px 18px 24px" }}>
-
-            {activePanel === "instructions" && (
+          <div style={{ flex:1, overflowY:"auto", padding:16 }}>
+            {panel === "instructions" ? (
               <>
                 {quest.story_intro && (
-                  <div style={{
-                    marginBottom: 20, padding: "12px 14px", borderRadius: 10,
-                    background: `${regionColor}08`, border: `1px solid ${regionColor}1a`,
-                    borderLeft: `3px solid ${regionColor}`,
-                  }}>
-                    <p style={{ fontSize: 12, color: `${regionColor}cc`, lineHeight: 1.7, fontStyle: "italic" }}>
-                      {quest.story_intro}
-                    </p>
+                  <div style={{ background:"#0D1221", border:"1px solid #141C30", borderRadius:10, padding:"11px 13px", marginBottom:14, fontSize:12, color:"#3A4F6A", lineHeight:1.75, fontStyle:"italic" }}>
+                    {quest.story_intro}
                   </div>
                 )}
-
-                <div style={{ marginBottom: 20 }}>
-                  <p style={{ fontSize: 10, color: "#263348", fontFamily: "var(--font-geist-mono)", letterSpacing: "0.12em", fontWeight: 700, marginBottom: 12 }}>
-                    INSTRUKSI
-                  </p>
-                  <InstructionSteps text={quest.instructions} />
+                <div style={{ fontSize:13, color:"#8DA0BE", lineHeight:1.8, marginBottom:14 }}>
+                  {quest.instructions}
                 </div>
 
-                {quest.expected_output && (
-                  <div style={{ marginBottom: 20 }}>
-                    <p style={{ fontSize: 10, color: "#263348", fontFamily: "var(--font-geist-mono)", letterSpacing: "0.12em", fontWeight: 700, marginBottom: 10 }}>
-                      OUTPUT YANG DIHARAPKAN
-                    </p>
-                    <pre style={{
-                      background: "#040A14", border: "1px solid #0F1C2E", borderRadius: 8,
-                      padding: "12px 14px", fontSize: 12,
-                      color: "#34D399", fontFamily: "var(--font-jetbrains-mono)",
-                      overflowX: "auto", whiteSpace: "pre-wrap", wordBreak: "break-all", margin: 0,
-                    }}>
-                      {quest.expected_output}
-                    </pre>
+                <div style={{ marginBottom:14 }}>
+                  <div style={{ fontSize:10, color:"#3A4F6A", marginBottom:6, textTransform:"uppercase", letterSpacing:.7 }}>Output yang Diharapkan</div>
+                  <div style={{ background:"#060810", border:"1px solid #141C30", borderRadius:8, padding:"9px 11px", fontFamily:"'JetBrains Mono',monospace", fontSize:11, color:"#80CBC4", whiteSpace:"pre-wrap", wordBreak:"break-all", maxHeight:120, overflowY:"auto" }}>
+                    {quest.expected_output}
+                  </div>
+                </div>
+
+                {(quest.test_cases?.filter(tc => tc.input)).length > 0 && (
+                  <div style={{ marginBottom:14 }}>
+                    <div style={{ fontSize:10, color:"#3A4F6A", marginBottom:6, textTransform:"uppercase", letterSpacing:.7 }}>Test Cases</div>
+                    {quest.test_cases.filter(tc => tc.input).slice(0,3).map((tc, i) => (
+                      <div key={i} style={{ background:"#060810", border:"1px solid #141C30", borderRadius:6, padding:"7px 10px", marginBottom:4, fontSize:11, fontFamily:"monospace" }}>
+                        <span style={{ color:"#3A4F6A" }}>Input: </span>
+                        <span style={{ color:"#82AAFF" }}>{tc.input}</span>
+                        <br/>
+                        <span style={{ color:"#3A4F6A" }}>Output: </span>
+                        <span style={{ color:"#80CBC4" }}>{tc.expected_output}</span>
+                      </div>
+                    ))}
                   </div>
                 )}
 
-                <div style={{ padding: "12px 14px", borderRadius: 10, background: "#040A14", border: "1px solid #0F1C2E", marginBottom: 16 }}>
-                  {isRetry ? (
-                    <p style={{ fontSize: 11, color: "#334155", lineHeight: 1.65 }}>
-                      Kamu sudah pernah menyelesaikan quest ini.<br />
-                      <span style={{ color: "#34D399" }}>Bonus +25 EXP</span> tetap tersedia jika Clean Code ≥ 80.
-                    </p>
-                  ) : (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                      {[
-                        { label: "Tanpa hint", value: `+${quest.exp_reward * 2} EXP`, color: "#34D399" },
-                        { label: "Dengan hint", value: `+${quest.exp_reward} EXP`,   color: "#94A3B8" },
-                        { label: "Clean Code ≥80", value: "+25 bonus",               color: "#22D3EE" },
-                      ].map(row => (
-                        <div key={row.label} style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                          <span style={{ fontSize: 11, color: "#334155" }}>{row.label}</span>
-                          <span style={{ fontSize: 11, fontFamily: "var(--font-geist-mono)", fontWeight: 700, color: row.color }}>{row.value}</span>
-                        </div>
-                      ))}
+                <div style={{ background:"#0A0E1A", border:"1px solid #141C30", borderRadius:8, padding:"10px 12px", marginBottom:14 }}>
+                  <div style={{ fontSize:10, color:"#3A4F6A", marginBottom:7, textTransform:"uppercase", letterSpacing:.7 }}>Hadiah EXP</div>
+                  {[
+                    { label: isRetry ? "Attempt lagi" : "Tanpa hint", val: isRetry ? "+0" : `+${quest.exp_reward * 2}`, color:"#34D399" },
+                    { label: "Dengan hint", val: `+${quest.exp_reward}`, color:"#22D3EE" },
+                    { label: "Clean Code ≥80", val: "+25 bonus", color:"#A78BFA" },
+                  ].map(r => (
+                    <div key={r.label} style={{ display:"flex", justifyContent:"space-between", fontSize:12, marginBottom:3 }}>
+                      <span style={{ color:"#3A4F6A" }}>{r.label}</span>
+                      <span style={{ color:r.color, fontWeight:700 }}>{r.val}</span>
                     </div>
-                  )}
+                  ))}
                 </div>
 
-                {hintVisible && (
-                  <div style={{
-                    padding: "12px 14px", borderRadius: 10,
-                    background: "#FBBF2406", border: "1px solid #FBBF2422",
-                    borderLeft: "3px solid #FBBF24",
-                    animation: "slide-up .25s ease",
-                  }}>
-                    <p style={{ fontSize: 10, color: "#FBBF24", fontFamily: "var(--font-geist-mono)", letterSpacing: "0.1em", marginBottom: 6 }}>PETUNJUK</p>
-                    <p style={{ fontSize: 12, color: "#94A3B8", lineHeight: 1.65, fontFamily: "var(--font-jetbrains-mono)" }}>
-                      {hintVisible}
-                    </p>
+                {hintText && (
+                  <div style={{ background:"#120E00", border:"1px solid #FBBF2430", borderRadius:8, padding:"10px 12px", marginBottom:12, animation:"fadeUp .3s ease" }}>
+                    <div style={{ fontSize:11, color:"#FBBF24", marginBottom:5, fontWeight:700 }}>💡 Hint</div>
+                    <div style={{ fontSize:12, color:"#B8860B", lineHeight:1.7 }}>{hintText}</div>
                   </div>
+                )}
+
+                {feedback && <Feedback {...feedback} isRetry={isRetry} />}
+                {passed && nextQuest && (
+                  <button onClick={() => router.push(`/adventure/${region.slug}/${nextQuest.slug}`)}
+                    style={{ width:"100%", marginTop:12, padding:"9px", background:regionColor, border:"none", borderRadius:8, color:"#07090F", fontWeight:700, fontSize:13, cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", gap:8, transition:"opacity .2s" }}
+                    onMouseEnter={e => (e.currentTarget.style.opacity = ".85")}
+                    onMouseLeave={e => (e.currentTarget.style.opacity = "1")}>
+                    Quest Berikutnya <ArrowRight size={13}/>
+                  </button>
                 )}
               </>
-            )}
-
-            {activePanel === "output" && (
+            ) : (
               <>
-                {output !== null ? (
-                  <div>
-                    <p style={{ fontSize: 10, color: "#263348", fontFamily: "var(--font-geist-mono)", letterSpacing: "0.12em", fontWeight: 700, marginBottom: 10 }}>
-                      OUTPUT
-                    </p>
-                    <pre style={{
-                      background: "#040A14", border: "1px solid #0F1C2E", borderRadius: 8,
-                      padding: "12px 14px", fontSize: 12, color: "#94A3B8",
-                      fontFamily: "var(--font-jetbrains-mono)",
-                      whiteSpace: "pre-wrap", wordBreak: "break-all", margin: 0,
-                      minHeight: 80,
-                    }}>
-                      {output || "(kosong)"}
-                    </pre>
-                  </div>
-                ) : (
-                  <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: 180, gap: 10 }}>
-                    <Terminal size={28} color="#1A2535" strokeWidth={1} />
-                    <p style={{ fontSize: 12, color: "#1E2D42", textAlign: "center" }}>
-                      Jalankan kode untuk melihat output
-                    </p>
+                {testResults.length > 0 && (
+                  <div style={{ marginBottom:14 }}>
+                    <div style={{ fontSize:10, color:"#3A4F6A", marginBottom:8, textTransform:"uppercase", letterSpacing:.7 }}>
+                      Hasil Test — {testResults.filter(r=>r.passed).length}/{testResults.length} passed
+                    </div>
+                    {testResults.map((r, i) => <TestRow key={i} r={r} i={i} />)}
                   </div>
                 )}
-
-                {feedback && (
-                  <div style={{ marginTop: 16 }}>
-                    <FeedbackPanel status={feedback.status} text={feedback.text} expEarned={feedback.exp} isRetry={isRetry} />
+                {feedback && <div style={{ marginBottom:14 }}><Feedback {...feedback} isRetry={isRetry} /></div>}
+                {runOutput && (
+                  <div>
+                    <div style={{ fontSize:10, color:"#3A4F6A", marginBottom:6, textTransform:"uppercase", letterSpacing:.7 }}>Console</div>
+                    <pre style={{ margin:0, padding:"10px 12px", background:"#060810", border:"1px solid #141C30", borderRadius:8, fontSize:11, color:"#80CBC4", fontFamily:"'JetBrains Mono',monospace", whiteSpace:"pre-wrap", wordBreak:"break-all", maxHeight:220, overflowY:"auto" }}>
+                      {runOutput}
+                    </pre>
+                  </div>
+                )}
+                {passed && nextQuest && (
+                  <button onClick={() => router.push(`/adventure/${region.slug}/${nextQuest.slug}`)}
+                    style={{ width:"100%", marginTop:8, marginBottom:14, padding:"9px", background:regionColor, border:"none", borderRadius:8, color:"#07090F", fontWeight:700, fontSize:13, cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", gap:8, transition:"opacity .2s" }}
+                    onMouseEnter={e => (e.currentTarget.style.opacity = ".85")}
+                    onMouseLeave={e => (e.currentTarget.style.opacity = "1")}>
+                    Quest Berikutnya <ArrowRight size={13}/>
+                  </button>
+                )}
+                {!testResults.length && !runOutput && !feedback && (
+                  <div style={{ color:"#1A2540", textAlign:"center", marginTop:50 }}>
+                    <Terminal size={28} style={{ marginBottom:12, opacity:.5 }}/>
+                    <p style={{ fontSize:12, margin:0 }}>Klik <strong>Run</strong> untuk preview<br/>atau <strong>Submit</strong> untuk dinilai</p>
                   </div>
                 )}
               </>
@@ -550,139 +504,73 @@ export default function QuestEditorClient({ quest, region, lastAttempt, isFirstP
           </div>
         </div>
 
-        <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden", minHeight: 0 }}>
-
-          <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden", minHeight: 0 }}>
-            <CodeEditor value={code} onChange={setCode} disabled={submitting} />
-
-            {isHTML && <LivePreview code={code} />}
+        <div style={{ flex:1, display:"flex", flexDirection:"column", overflow:"hidden", background:"#0A0E1A" }}>
+          <div style={{ height:36, background:"#080C18", borderBottom:"1px solid #141C30", display:"flex", alignItems:"center", padding:"0 12px", gap:8, flexShrink:0 }}>
+            <div style={{ display:"flex", alignItems:"center", gap:6, padding:"4px 12px", background:"#0A0E1A", borderRadius:"4px 4px 0 0", border:"1px solid #141C30", borderBottom:"1px solid #0A0E1A", marginBottom:-1, fontSize:12, color:"#5C7CA0" }}>
+              <span style={{ width:7, height:7, borderRadius:"50%", background: quest.language==="python"?"#3B82F6":"#F7DF1E", display:"inline-block" }}/>
+              solution.{quest.language === "python" ? "py" : "js"}
+            </div>
+            <button onClick={handleReset}
+              style={{ marginLeft:"auto", display:"flex", alignItems:"center", gap:5, background:"none", border:"1px solid #141C30", borderRadius:6, color:"#3A4F6A", padding:"3px 10px", cursor:"pointer", fontSize:11 }}
+              onMouseEnter={e => { e.currentTarget.style.borderColor="#82AAFF"; e.currentTarget.style.color="#82AAFF"; }}
+              onMouseLeave={e => { e.currentTarget.style.borderColor="#141C30"; e.currentTarget.style.color="#3A4F6A"; }}>
+              <RotateCcw size={10}/> Reset
+            </button>
           </div>
 
-          <div style={{
-            flexShrink: 0, background: "#070D1A",
-            borderTop: "1px solid #0F1C2E",
-            padding: "12px 16px",
-            display: "flex", flexDirection: "column", gap: 10,
-          }}>
-
-            {passed && nextQuest && (
-              <div style={{
-                borderRadius: 10, overflow: "hidden",
-                border: `1px solid ${regionColor}33`,
-                animation: "slide-up .35s ease",
-              }}>
-                <div style={{ height: 2, background: `linear-gradient(90deg, ${regionColor}, ${regionColor}44)` }} />
-                <div style={{
-                  padding: "12px 14px",
-                  background: `${regionColor}08`,
-                  display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14,
-                }}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <p style={{ fontSize: 9, color: `${regionColor}77`, fontFamily: "var(--font-geist-mono)", letterSpacing: "0.12em", marginBottom: 3 }}>
-                      QUEST #{quest.order_index + 1} BERIKUTNYA
-                    </p>
-                    <p style={{ fontFamily: "var(--font-geist-mono)", fontSize: 13, fontWeight: 700, color: "#F1F5F9", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {nextQuest.title}
-                    </p>
-                    <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
-                      <span style={{ fontSize: 10, color: DIFF_COLOR[nextQuest.difficulty] ?? "#94A3B8", fontFamily: "var(--font-geist-mono)", fontWeight: 700 }}>
-                        {DIFF_LABEL[nextQuest.difficulty] ?? nextQuest.difficulty}
-                      </span>
-                      <span style={{ fontSize: 10, color: "#34D399", fontFamily: "var(--font-geist-mono)", fontWeight: 700 }}>
-                        +{nextQuest.exp_reward} EXP
-                      </span>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => router.push(`/adventure/${region.slug}/${nextQuest.slug}`)}
-                    style={{
-                      display: "flex", alignItems: "center", gap: 7,
-                      padding: "8px 18px", borderRadius: 8, border: "none",
-                      background: regionColor, color: "#080E1A",
-                      fontFamily: "var(--font-geist-mono)", fontSize: 12, fontWeight: 700,
-                      cursor: "pointer", flexShrink: 0,
-                      boxShadow: `0 4px 16px ${regionColor}44`,
-                      transition: "all .2s",
-                    }}
-                    onMouseEnter={e => { (e.currentTarget as HTMLElement).style.transform = "translateY(-1px)"; (e.currentTarget as HTMLElement).style.boxShadow = `0 6px 20px ${regionColor}66`; }}
-                    onMouseLeave={e => { (e.currentTarget as HTMLElement).style.transform = "translateY(0)"; (e.currentTarget as HTMLElement).style.boxShadow = `0 4px 16px ${regionColor}44`; }}
-                  >
-                    Lanjut <ArrowRight size={13} strokeWidth={2.5} />
-                  </button>
-                </div>
+          <div style={{ flex:1, position:"relative" }}>
+            {!editorReady && (
+              <div style={{ position:"absolute", inset:0, display:"flex", alignItems:"center", justifyContent:"center", background:"#0A0E1A", zIndex:10 }}>
+                <Loader2 size={18} color="#3A4F6A" style={{ animation:"spin 1s linear infinite" }}/>
+                <span style={{ marginLeft:10, color:"#3A4F6A", fontSize:13 }}>Memuat editor…</span>
               </div>
             )}
+            <div ref={editorContainerRef} style={{ height:"100%", width:"100%" }} />
+          </div>
 
-            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-              <button onClick={handleReset} title="Reset kode" style={{
-                width: 36, height: 36, borderRadius: 8, flexShrink: 0,
-                display: "flex", alignItems: "center", justifyContent: "center",
-                border: "1px solid #1A2535", background: "none",
-                color: "#334155", cursor: "pointer", transition: "all .2s",
-              }}
-                onMouseEnter={e => { (e.currentTarget as HTMLElement).style.borderColor = "#334155"; (e.currentTarget as HTMLElement).style.color = "#64748B"; }}
-                onMouseLeave={e => { (e.currentTarget as HTMLElement).style.borderColor = "#1A2535"; (e.currentTarget as HTMLElement).style.color = "#334155"; }}
-              >
-                <RotateCcw size={13} strokeWidth={2} />
-              </button>
+          <div style={{ height:50, background:"#080C18", borderTop:"1px solid #141C30", display:"flex", alignItems:"center", padding:"0 12px", gap:8, flexShrink:0 }}>
+            <button onClick={handleHint} disabled={hintsLeft === 0} style={{
+              display:"flex", alignItems:"center", gap:5, padding:"0 13px", height:32, borderRadius:6, border:`1px solid ${hintsLeft>0?"#FBBF2430":"#141C30"}`,
+              background:"none", color: hintsLeft>0?"#FBBF24":"#1A2540", cursor: hintsLeft>0?"pointer":"not-allowed", fontSize:12, flexShrink:0,
+            }}>
+              <Lightbulb size={12} strokeWidth={1.75}/> Hint ({hintsLeft})
+            </button>
 
-              <button onClick={handleHint} disabled={hintsLeft === 0} style={{
-                display: "flex", alignItems: "center", gap: 5,
-                padding: "0 14px", height: 36, borderRadius: 8, flexShrink: 0,
-                border: `1px solid ${hintsLeft > 0 ? "#FBBF2433" : "#1A2535"}`,
-                background: "none", color: hintsLeft > 0 ? "#FBBF24" : "#263348",
-                cursor: hintsLeft > 0 ? "pointer" : "not-allowed",
-                fontSize: 12, transition: "all .2s",
-              }}
-                onMouseEnter={e => { if (hintsLeft > 0) (e.currentTarget as HTMLElement).style.background = "#FBBF2410"; }}
-                onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = "none"; }}
-              >
-                <Lightbulb size={13} strokeWidth={1.75} />
-                Hint ({hintsLeft})
-              </button>
+            <button onClick={handleRun} disabled={!code.trim()} style={{
+              display:"flex", alignItems:"center", gap:5, padding:"0 13px", height:32, borderRadius:6,
+              border:"1px solid #141C30", background:"none", color:"#3A4F6A",
+              cursor: !code.trim()?"not-allowed":"pointer", fontSize:12, flexShrink:0,
+            }}
+              onMouseEnter={e => { if(code.trim()){ e.currentTarget.style.borderColor="#82AAFF"; e.currentTarget.style.color="#82AAFF"; }}}
+              onMouseLeave={e => { e.currentTarget.style.borderColor="#141C30"; e.currentTarget.style.color="#3A4F6A"; }}>
+              <Play size={10} strokeWidth={2.5} fill="currentColor"/> Run
+            </button>
 
-              <button onClick={handleRun} disabled={submitting || !code.trim()} style={{
-                display: "flex", alignItems: "center", gap: 5,
-                padding: "0 14px", height: 36, borderRadius: 8, flexShrink: 0,
-                border: "1px solid #1A2535",
-                background: "none", color: "#94A3B8",
-                cursor: !code.trim() ? "not-allowed" : "pointer",
-                fontSize: 12, transition: "all .2s",
-              }}
-                onMouseEnter={e => { if (code.trim()) (e.currentTarget as HTMLElement).style.background = "#1A2535"; }}
-                onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = "none"; }}
-              >
-                <Play size={11} strokeWidth={2.5} fill="currentColor" />
-                Run
-              </button>
-
-              <button onClick={handleSubmit} disabled={submitting || !code.trim()} style={{
-                flex: 1, height: 36, borderRadius: 8,
-                display: "flex", alignItems: "center", justifyContent: "center", gap: 7,
-                border: "none", cursor: submitting || !code.trim() ? "not-allowed" : "pointer",
-                background: submitting || !code.trim() ? "#1A2535" : passed ? "#34D399" : regionColor,
-                color: submitting || !code.trim() ? "#334155" : "#080E1A",
-                fontFamily: "var(--font-geist-mono)", fontSize: 13, fontWeight: 700,
-                boxShadow: !submitting && !passed && code.trim() ? `0 0 20px ${regionColor}33` : "none",
-                transition: "all .2s", opacity: submitting ? 0.7 : 1,
-              }}>
-                {submitting ? (
-                  <><div style={{ width: 13, height: 13, borderRadius: "50%", border: "2px solid #33415533", borderTopColor: "#64748B", animation: "spin 1s linear infinite" }} /> Memvalidasi...</>
-                ) : passed ? (
-                  <><CheckCircle size={14} strokeWidth={2} /> Selesai!</>
-                ) : (
-                  <><Play size={13} strokeWidth={2.5} fill="currentColor" /> Submit Quest</>
-                )}
-              </button>
-            </div>
+            <button onClick={handleSubmit} disabled={submitting || !code.trim()} style={{
+              flex:1, height:32, borderRadius:6, border:"none",
+              cursor: submitting||!code.trim() ? "not-allowed" : "pointer",
+              background: submitting||!code.trim() ? "#141C30" : passed ? "#0D2018" : regionColor,
+              color: submitting||!code.trim() ? "#1A2540" : passed ? "#34D399" : "#07090F",
+              fontSize:13, fontWeight:700,
+              boxShadow: !submitting&&!passed&&code.trim() ? `0 0 18px ${regionColor}30` : "none",
+              display:"flex", alignItems:"center", justifyContent:"center", gap:7, transition:"all .2s",
+            }}>
+              {submitting ? (
+                <><Loader2 size={12} style={{ animation:"spin 1s linear infinite" }}/> Memvalidasi…</>
+              ) : passed ? (
+                <><CheckCircle size={13}/> Selesai!</>
+              ) : (
+                <><Play size={12} strokeWidth={2.5} fill="currentColor"/> Submit Quest</>
+              )}
+            </button>
           </div>
         </div>
       </div>
 
       <style jsx>{`
-        @keyframes spin        { from { transform: rotate(0deg);   } to { transform: rotate(360deg); } }
-        @keyframes slide-up    { from { opacity: 0; transform: translateY(8px);  } to { opacity: 1; transform: translateY(0); } }
-        @keyframes exp-slide-in{ from { opacity: 0; transform: translateX(24px) scale(.95); } to { opacity: 1; transform: translateX(0) scale(1); } }
+        @keyframes spin    { to { transform: rotate(360deg); } }
+        @keyframes slideIn { from { opacity:0; transform:translateX(20px); } to { opacity:1; transform:translateX(0); } }
+        @keyframes fadeUp  { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:translateY(0); } }
       `}</style>
     </div>
   );
