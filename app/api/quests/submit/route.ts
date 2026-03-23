@@ -167,12 +167,15 @@ except Exception as __e__:
     }))
 `
     await writeFile(tmpFile, script, 'utf8')
-    const { stdout, stderr } = await execAsync(`python3 "${tmpFile}"`, { timeout: 15000 })
+    const pyCmd = process.platform === 'win32' ? 'python' : 'python3'
+    const { stdout, stderr } = await execAsync(`${pyCmd} "${tmpFile}"`, { timeout: 15000 })
     const out = (stdout || stderr || '').trim()
-    try {
-      const parsed = JSON.parse(out) as ValidatorResult
-      if (parsed && typeof parsed === 'object' && 'passed' in parsed) return parsed
-    } catch {
+    const lines = out.split('\n').filter(l => l.trim())
+    for (let i = lines.length - 1; i >= 0; i--) {
+      try {
+        const parsed = JSON.parse(lines[i]) as ValidatorResult
+        if (parsed && typeof parsed === 'object' && 'passed' in parsed) return parsed
+      } catch { continue }
     }
     return { passed: false, results: [{ passed: false, input: '', actual: out || 'no output', expected: '', error: 'parse error' }], score: 0 }
   } catch (e: unknown) {

@@ -67,7 +67,7 @@ function useMonacoEditor(
 
     const init = (monaco: Window['monaco']) => {
       if (!containerRef.current || disposed) return;
-      if (containerRef.current.querySelector('.monaco-editor')) return; // already init
+      if (containerRef.current.querySelector('.monaco-editor')) return;
 
       monaco.editor.defineTheme("sira", {
         base: "vs-dark", inherit: true,

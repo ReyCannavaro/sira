@@ -153,7 +153,6 @@ async function executePython(
   for (const tcInput of inputs) {
     const tmpFile = join(tmpdir(), `sira_${randomBytes(8).toString('hex')}.py`)
     try {
-      // Build Python runner
       let runner = code + '\n\n'
       if (tcInput.trim()) {
         runner += `try:\n    __r__ = ${tcInput.trim()}\n    if __r__ is not None:\n        import json\n        try:\n            print(json.dumps(__r__, ensure_ascii=False))\n        except:\n            print(__r__)\nexcept Exception as __e__:\n    print(type(__e__).__name__ + ': ' + str(__e__))\n`
@@ -173,7 +172,6 @@ async function executePython(
   return { outputs, hadSyntaxError: false, errorMsg: '' }
 }
 
-/* ── POST /api/quests/execute ──────────────────────────────────────── */
 export async function POST(request: NextRequest) {
   const supabase = await createSupabaseServerClient()
   const { data: { user } } = await supabase.auth.getUser()
