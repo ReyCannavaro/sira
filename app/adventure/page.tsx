@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { getLevelProgress } from "@/lib/utils/level";
@@ -337,7 +337,7 @@ function ActiveQuestCard({ quest, color, regionSlug, onFocus }: {
   );
 }
 
-export default function AdventurePage() {
+function AdventurePageInner() {
   const router       = useRouter();
   const searchParams = useSearchParams();
 
@@ -668,5 +668,13 @@ export default function AdventurePage() {
         @keyframes spin       { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
       `}</style>
     </div>
+  );
+}
+
+export default function AdventurePage() {
+  return (
+    <Suspense fallback={null}>
+      <AdventurePageInner />
+    </Suspense>
   );
 }
