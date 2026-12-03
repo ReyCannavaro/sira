@@ -60,7 +60,7 @@ function buildFeedback(
     if (!failed?.actual) return 'Kode berjalan tapi tidak menghasilkan output. Pastikan ada return atau console.log.'
     return `Output kamu "${failed.actual.slice(0, 100)}" tapi seharusnya "${failed.expected.slice(0, 100)}". Trace kodemu baris per baris.`
   }
-  if (status === 'passed_dirty') return 'Quest selesai! Ada ruang untuk kode yang lebih bersih — perhatikan penamaan variabel dan struktur.'
+  if (status === 'passed_dirty') return 'Quest selesai! Ada ruang untuk kode yang lebih bersih, perhatikan penamaan variabel dan struktur.'
   if (status === 'passed_clean') return 'Luar biasa! Kode kamu bersih dan logikanya tepat. Wilayah berikutnya menantimu!'
   return ''
 }
@@ -189,13 +189,34 @@ except Exception as __e__:
 async function updateStreak(
   admin: ReturnType<typeof createSupabaseAdminClient>,
   userId: string,
-  exp: number
+  exp: number,
+  incrementQuestCount: boolean
 ) {
   const today = new Date().toISOString().split('T')[0]
-  await admin.from('streaks').upsert(
-    { user_id: userId, activity_date: today, quests_done: 1, exp_earned: exp },
-    { onConflict: 'user_id,activity_date' }
-  )
+  const { data: existingToday } = await admin
+    .from('streaks')
+    .select('id, quests_done, exp_earned')
+    .eq('user_id', userId)
+    .eq('activity_date', today)
+    .maybeSingle()
+
+  if (existingToday) {
+    await admin
+      .from('streaks')
+      .update({
+        quests_done: (existingToday.quests_done ?? 0) + (incrementQuestCount ? 1 : 0),
+        exp_earned: (existingToday.exp_earned ?? 0) + exp,
+      })
+      .eq('id', existingToday.id)
+  } else {
+    await admin.from('streaks').insert({
+      user_id: userId,
+      activity_date: today,
+      quests_done: 1,
+      exp_earned: exp,
+    })
+  }
+
   const { data } = await admin.from('streaks').select('activity_date')
     .eq('user_id', userId)
     .gte('activity_date', new Date(Date.now() - 30 * 86400000).toISOString().split('T')[0])
@@ -207,7 +228,7 @@ async function updateStreak(
     streak++
     cur = new Date(cur.getTime() - 86400000)
   }
-  const { data: sr } = await admin.from('user_stats').select('longest_streak').eq('user_id', userId).single()
+  const { data: sr } = await admin.from('user_stats').select('longest_streak').eq('user_id', userId).maybeSingle()
   const longest = Math.max((sr as { longest_streak?: number } | null)?.longest_streak ?? 0, streak)
   return { currentStreak: streak, longestStreak: longest }
 }
@@ -233,13 +254,15 @@ export async function POST(request: NextRequest) {
 
   const q = quest as { exp_reward: number; language: string; validator_code: string | null }
 
-  const { count: passedBefore } = await supabase
+  const { data: priorPassed } = await supabase
     .from('quest_attempts')
-    .select('id', { count: 'exact', head: true })
+    .select('status')
     .eq('user_id', user.id)
     .eq('quest_id', quest_id)
     .in('status', ['passed_clean', 'passed_dirty'])
-  const isFirstPass = (passedBefore ?? 0) === 0
+
+  const isFirstPass = (priorPassed?.length ?? 0) === 0
+  const hasCleanBefore = (priorPassed ?? []).some(a => a.status === 'passed_clean')
 
   let vr: ValidatorResult & { _syntaxError?: boolean }
   if (!q.validator_code?.trim()) {
@@ -276,7 +299,7 @@ export async function POST(request: NextRequest) {
   let expEarned = 0
   if (passed) {
     if (isFirstPass) expEarned = hints_used_count === 0 ? baseReward * 2 : baseReward
-    if (cleanCodeScore >= 80) expEarned += 25
+    if (cleanCodeScore >= 80 && !hasCleanBefore) expEarned += 25
   }
 
   const { data: attempt, error: insertError } = await supabase
@@ -327,9 +350,11 @@ export async function POST(request: NextRequest) {
     leveledUp = newLevel > oldLevel
 
     const nc = isFirstPass ? (s.quests_completed ?? 0) + 1 : (s.quests_completed ?? 0)
-    const newAvg = (((s.clean_code_avg ?? 0) * (Math.max(nc, 1) - 1)) + cleanCodeScore) / Math.max(nc, 1)
+    const newAvg = isFirstPass
+      ? (((s.clean_code_avg ?? 0) * (Math.max(nc, 1) - 1)) + cleanCodeScore) / Math.max(nc, 1)
+      : (s.clean_code_avg ?? 0)
 
-    const streak = await updateStreak(admin, user.id, expEarned)
+    const streak = await updateStreak(admin, user.id, expEarned, isFirstPass)
     currentStreak = streak.currentStreak
     longestStreak = streak.longestStreak
 

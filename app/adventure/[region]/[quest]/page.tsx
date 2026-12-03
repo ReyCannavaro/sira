@@ -21,7 +21,7 @@ export default async function QuestPage({ params }: Props) {
 
   const { data: questData } = await supabase
     .from("quests")
-    .select("id, slug, title, story_intro, instructions, language, starter_code, expected_output, test_cases, hints, difficulty, exp_reward, order_index, prerequisite_quest_id, validator_code")
+    .select("id, slug, title, story_intro, instructions, language, starter_code, expected_output, test_cases, hints, difficulty, exp_reward, order_index, prerequisite_quest_id")
     .eq("region_id", regionData.id)
     .eq("slug", questSlug)
     .eq("is_active", true)

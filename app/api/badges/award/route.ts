@@ -1,10 +1,30 @@
-import { NextRequest } from 'next/server'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { ok, unauthorized } from '@/lib/api/response'
 import { BADGES, BadgeCheckStats } from '@/lib/badges'
 
-export async function POST(_request: NextRequest) {
+type AttemptRow = {
+  quest_id: string
+  status: string
+  quest:
+    | { region: { learning_path: string } | { learning_path: string }[] | null }
+    | { region: { learning_path: string } | { learning_path: string }[] | null }[]
+    | null
+}
+
+type UserBadgeRow = {
+  badge_id: string
+  badges: { slug: string } | { slug: string }[] | null
+}
+
+function getLearningPath(attempt: AttemptRow): string | null {
+  const q = Array.isArray(attempt.quest) ? attempt.quest[0] : attempt.quest
+  if (!q) return null
+  const r = Array.isArray(q.region) ? q.region[0] : q.region
+  return r?.learning_path ?? null
+}
+
+export async function POST() {
   const supabase = await createSupabaseServerClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return unauthorized()
@@ -18,7 +38,7 @@ export async function POST(_request: NextRequest) {
       .single(),
 
     admin.from('quest_attempts')
-      .select('status, quest:quests(region:regions(learning_path))')
+      .select('quest_id, status, quest:quests(region:regions(learning_path))')
       .eq('user_id', user.id)
       .in('status', ['passed_clean', 'passed_dirty'])
       .order('created_at', { ascending: false }),
@@ -28,13 +48,17 @@ export async function POST(_request: NextRequest) {
       .eq('user_id', user.id),
   ])
 
-  const stats    = statsRes.data as Record<string, number> | null
-  type AttemptRow = {
-    status: string
-    quest: { region: { learning_path: string } | null } | null
-  }
-  type UserBadgeRow = { badge_id: string; badges: { slug: string } | { slug: string }[] | null }
+  const stats = statsRes.data as Record<string, number> | null
   const attempts: AttemptRow[] = ((attemptsRes.data ?? []) as unknown) as AttemptRow[]
+
+  const latestByQuest = new Map<string, AttemptRow>()
+  for (const a of attempts) {
+    if (a.quest_id && !latestByQuest.has(a.quest_id)) {
+      latestByQuest.set(a.quest_id, a)
+    }
+  }
+  const uniquePassed = [...latestByQuest.values()]
+
   const earned = new Set(
     (badgesRes.data ?? []).map((row: unknown) => {
       const r = (row as UserBadgeRow).badges
@@ -44,14 +68,14 @@ export async function POST(_request: NextRequest) {
   )
 
   let cleanStreak = 0
-  for (const a of attempts) {
+  for (const a of uniquePassed) {
     if (a.status === 'passed_clean') cleanStreak++
     else break
   }
 
-  const coastal   = attempts.filter(a => a.quest?.region?.learning_path === 'web_dev').length
-  const highlands = attempts.filter(a => a.quest?.region?.learning_path === 'machine_learning').length
-  const citadel   = attempts.filter(a => a.quest?.region?.learning_path === 'computer_science').length
+  const coastal   = uniquePassed.filter(a => getLearningPath(a) === 'web_dev').length
+  const highlands = uniquePassed.filter(a => getLearningPath(a) === 'machine_learning').length
+  const citadel   = uniquePassed.filter(a => getLearningPath(a) === 'computer_science').length
 
   const checkStats: BadgeCheckStats = {
     quests_completed:    stats?.quests_completed ?? 0,

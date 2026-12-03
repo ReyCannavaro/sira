@@ -17,7 +17,6 @@ interface Quest {
   hints: { level: number; text: string }[];
   difficulty: string; exp_reward: number; order_index: number;
   prerequisite_quest_id: string | null;
-  validator_code?: string | null;
 }
 interface Region    { slug: string; name: string; color: string }
 interface NextQuest { slug: string; title: string; difficulty: string; exp_reward: number }
@@ -257,6 +256,7 @@ export default function QuestEditorClient({
   const [hintText,    setHintText]    = useState<string | null>(null);
   const [startTime]                   = useState(Date.now());
   const [runOutput,   setRunOutput]   = useState<string | null>(null);
+  const [running,     setRunning]     = useState(false);
   const [panel,       setPanel]       = useState<"instructions" | "output">("instructions");
   const [expPopup,    setExpPopup]    = useState<{ exp: number; streak: number; leveledUp: boolean; newLevel: number } | null>(null);
 
@@ -266,14 +266,54 @@ export default function QuestEditorClient({
   const passed      = feedback?.status === "passed_clean" || feedback?.status === "passed_dirty";
   const regionColor = region.color || "#22D3EE";
 
+  const pyWorkerRef = useRef<Worker | null>(null);
+  const pyPendingRef = useRef<Map<string, (res: { output: string; stderr: string; result: string | null; error: string | null }) => void>>(new Map());
+
+  useEffect(() => {
+    if (!isPython) return;
+    const worker = new Worker("/pyodide-worker.js");
+    worker.onmessage = (e: MessageEvent<{ id: string; output?: string; stderr?: string; result?: string | null; error?: string | null }>) => {
+      const { id, output = "", stderr = "", result = null, error = null } = e.data;
+      const resolve = pyPendingRef.current.get(id);
+      if (resolve) {
+        pyPendingRef.current.delete(id);
+        resolve({ output, stderr, result, error });
+      }
+    };
+    pyWorkerRef.current = worker;
+    const pendingMap = pyPendingRef.current;
+    return () => {
+      pendingMap.clear();
+      worker.terminate();
+      pyWorkerRef.current = null;
+    };
+  }, [isPython]);
+
   const { ready: editorReady, setValue: setEditorValue } = useMonacoEditor(
     editorContainerRef, code, setCode, quest.language
   );
 
-  const handleRun = useCallback(() => {
+  const handleRun = useCallback(async () => {
     setPanel("output");
     if (isPython) {
-      setRunOutput("▶ Python dijalankan di server saat Submit.\nGunakan Submit untuk melihat hasil sebenarnya.");
+      if (!pyWorkerRef.current) {
+        setRunOutput("// Python runtime belum siap, coba lagi sebentar.");
+        return;
+      }
+      setRunning(true);
+      setRunOutput("Menjalankan Python...");
+      const id = Math.random().toString(36).slice(2);
+      const res = await new Promise<{ output: string; stderr: string; result: string | null; error: string | null }>((resolve) => {
+        pyPendingRef.current.set(id, resolve);
+        pyWorkerRef.current?.postMessage({ id, code, packages: [] });
+      });
+      setRunning(false);
+      if (res.error) {
+        setRunOutput([res.stderr, res.error].filter(Boolean).join("\n"));
+      } else {
+        const out = [res.output, res.stderr, !res.output && res.result ? res.result : ""].filter(Boolean).join("\n").trim();
+        setRunOutput(out || "// Tidak ada output\n// Tambahkan print() untuk melihat hasil");
+      }
       return;
     }
     const logs: string[] = [];
@@ -536,14 +576,14 @@ export default function QuestEditorClient({
               <Lightbulb size={12} strokeWidth={1.75}/> Hint ({hintsLeft})
             </button>
 
-            <button onClick={handleRun} disabled={!code.trim()} style={{
+            <button onClick={handleRun} disabled={!code.trim() || running} style={{
               display:"flex", alignItems:"center", gap:5, padding:"0 13px", height:32, borderRadius:6,
               border:"1px solid #141C30", background:"none", color:"#3A4F6A",
-              cursor: !code.trim()?"not-allowed":"pointer", fontSize:12, flexShrink:0,
+              cursor: !code.trim() || running ? "not-allowed" : "pointer", fontSize:12, flexShrink:0,
             }}
-              onMouseEnter={e => { if(code.trim()){ e.currentTarget.style.borderColor="#82AAFF"; e.currentTarget.style.color="#82AAFF"; }}}
+              onMouseEnter={e => { if(code.trim() && !running){ e.currentTarget.style.borderColor="#82AAFF"; e.currentTarget.style.color="#82AAFF"; }}}
               onMouseLeave={e => { e.currentTarget.style.borderColor="#141C30"; e.currentTarget.style.color="#3A4F6A"; }}>
-              <Play size={10} strokeWidth={2.5} fill="currentColor"/> Run
+              {running ? <Loader2 size={11} style={{ animation:"spin 1s linear infinite" }}/> : <Play size={10} strokeWidth={2.5} fill="currentColor"/>} {running ? "Running..." : "Run"}
             </button>
 
             <button onClick={handleSubmit} disabled={submitting || !code.trim()} style={{

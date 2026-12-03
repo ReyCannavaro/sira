@@ -1,15 +1,30 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
+function sanitizeRedirectPath(raw: string | null): string {
+  if (!raw) return '/adventure'
+  const trimmed = raw.trim()
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.includes('\\')) {
+    return '/adventure'
+  }
+  try {
+    const parsed = new URL(trimmed, 'http://localhost')
+    if (parsed.origin !== 'http://localhost') return '/adventure'
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`
+  } catch {
+    return '/adventure'
+  }
+}
+
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url)
   const code       = searchParams.get('code')
-  const redirectTo = searchParams.get('redirect_to') ?? '/adventure'
+  const redirectTo = sanitizeRedirectPath(searchParams.get('redirect_to'))
   const error      = searchParams.get('error')
 
   if (error) {
     console.error('OAuth callback error:', error)
-    return NextResponse.redirect(`${origin}/login?error=${error}`)
+    return NextResponse.redirect(`${origin}/login?error=${encodeURIComponent(error)}`)
   }
 
   if (code) {

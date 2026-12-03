@@ -469,7 +469,7 @@ export default function WorkshopPage() {
     const worker = new Worker('/pyodide-worker.js')
     worker.onmessage = (e) => {
       const { id, output, error, stderr } = e.data
-      if (id === '__ready__') { setPyReady(true); return }
+      if (id === '__ready__') { if (!error) setPyReady(true); return }
       const resolve = pendingRef.current.get(id)
       if (resolve) { resolve({ output, error, stderr }); pendingRef.current.delete(id) }
     }
@@ -721,7 +721,7 @@ ${html.replace(/<!DOCTYPE[^>]*>/i,'').replace(/<html[^>]*>/i,'').replace(/<\/htm
                 {previewFull ? <Minimize2 size={11} /> : <Maximize2 size={11} />}
               </button>
             </div>
-            <iframe key={runKey} srcDoc={srcDoc} sandbox="allow-scripts allow-same-origin" style={{ flex: 1, border: 'none', background: '#fff' }} title="preview" />
+            <iframe key={runKey} srcDoc={srcDoc} sandbox="allow-scripts allow-modals" style={{ flex: 1, border: 'none', background: '#fff' }} title="preview" />
           </div>
 
           {/* Console */}

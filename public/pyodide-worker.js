@@ -1,16 +1,18 @@
 importScripts('https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js')
 
 let pyodide = null
-let loading = false
+let initPromise = null
 
-async function loadPyodide() {
+async function initPyodide() {
   if (pyodide) return pyodide
-  if (loading) return null
-  loading = true
-  pyodide = await loadPyodide({
-    indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/',
-  })
-  pyodide.runPython(`
+  if (initPromise) return initPromise
+
+  initPromise = (async () => {
+    try {
+      const instance = await globalThis.loadPyodide({
+        indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/',
+      })
+      instance.runPython(`
 import sys
 import io
 _stdout_capture = io.StringIO()
@@ -18,19 +20,26 @@ _stderr_capture = io.StringIO()
 sys.stdout = _stdout_capture
 sys.stderr = _stderr_capture
 `)
-  loading = false
-  return pyodide
+      pyodide = instance
+      return instance
+    } catch (err) {
+      initPromise = null
+      throw err
+    }
+  })()
+
+  return initPromise
 }
 
-loadPyodide()
+initPyodide().catch(() => {})
 
 self.onmessage = async (e) => {
   const { id, code, packages } = e.data
 
   try {
-    const py = await loadPyodide()
+    const py = await initPyodide()
     if (!py) {
-      self.postMessage({ id, error: 'Pyodide sedang loading, coba lagi sebentar.' })
+      self.postMessage({ id, output: '', error: 'Pyodide gagal dimuat, coba lagi sebentar.', stderr: '' })
       return
     }
 
@@ -73,7 +82,6 @@ _stderr_capture.seek(0)
       result: result !== undefined && result !== null ? String(result) : null,
       error: null,
     })
-
   } catch (err) {
     self.postMessage({
       id,
