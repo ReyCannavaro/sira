@@ -2,6 +2,7 @@
 
 import React, { useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
+import Image from 'next/image'
 import { Check, Settings } from 'lucide-react'
 import Navbar from '@/components/navigation/Navbar'
 import BadgeIcon from '@/components/shared/BadgeIcon'
@@ -184,9 +185,12 @@ function Avatar({
   const initial = (username || '?')[0].toUpperCase()
   if (avatarUrl) {
     return (
-      <img
+      <Image
         src={avatarUrl}
         alt={`Avatar ${username}`}
+        width={size}
+        height={size}
+        unoptimized
         style={{ width: size, height: size }}
         className="block rounded-full border border-[#262D37] object-cover"
       />

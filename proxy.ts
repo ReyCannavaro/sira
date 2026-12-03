@@ -3,7 +3,7 @@ import { createServerClient } from '@supabase/ssr'
 
 const PROTECTED_ROUTES = ['/adventure', '/community', '/workshop', '/leaderboard', '/profile', '/settings', '/onboarding']
 const ADMIN_ROUTES = ['/admin']
-const PUBLIC_ROUTES = ['/login', '/register', '/api/auth', '/api/regions', '/api/cron']
+const PUBLIC_ROUTES = ['/login', '/register', '/reset-password', '/api/auth', '/api/regions', '/api/cron']
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
@@ -39,15 +39,15 @@ export async function proxy(request: NextRequest) {
 
   const { data: { user } } = await supabase.auth.getUser()
 
+  if (pathname === '/') {
+    return response
+  }
+
   if (PUBLIC_ROUTES.some(r => pathname.startsWith(r))) {
     if (user && pathname.startsWith('/login')) {
       return NextResponse.redirect(new URL('/adventure', request.url))
     }
     return response
-  }
-
-  if (pathname === '/') {
-    return NextResponse.redirect(new URL(user ? '/adventure' : '/login', request.url))
   }
 
   const isProtected = PROTECTED_ROUTES.some(r => pathname.startsWith(r))

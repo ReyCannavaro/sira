@@ -1,10 +1,11 @@
 'use client'
 
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
   Shield, GraduationCap, Key, Users, Plus, Crown,
-  Hash, Zap, Lock, X, Copy, Check, AlertCircle, RefreshCw,
+  Hash, Zap, Lock, X, AlertCircle, RefreshCw,
 } from 'lucide-react'
 import Navbar from '@/components/navigation/Navbar'
 import { createSupabaseBrowserClient } from '@/lib/supabase/browser'
@@ -73,21 +74,14 @@ function BadgeChip({
   )
 }
 
-function CommunityCard({
-  membership,
-  onSelect,
-}: {
-  membership: Membership
-  onSelect: (trigger: HTMLButtonElement) => void
-}) {
+function CommunityCard({ membership }: { membership: Membership }) {
   const { community: c, role } = membership
   const col = TYPE_COLOR[c.type]
   const isLeader = role === 'leader'
 
   return (
-    <button
-      type="button"
-      onClick={e => onSelect(e.currentTarget)}
+    <Link
+      href={`/community/${c.id}`}
       className="flex h-full w-full flex-col rounded-xl border border-[#262D37] bg-[#12161B] p-5 text-left transition-colors hover:border-[#5E6B7D] hover:bg-[#191F26]"
     >
       <div className="mb-3 flex w-full items-start justify-between gap-3">
@@ -155,7 +149,7 @@ function CommunityCard({
           <span>{c.focus_topic}</span>
         </div>
       )}
-    </button>
+    </Link>
   )
 }
 
@@ -571,133 +565,6 @@ function JoinModal({ onClose, onJoined }: { onClose: () => void; onJoined: () =>
   )
 }
 
-function DetailModal({
-  membership,
-  onClose,
-}: {
-  membership: Membership
-  onClose: () => void
-}) {
-  const { community: c, role, weekly_exp_contribution } = membership
-  const col = TYPE_COLOR[c.type]
-  const titleId = useId()
-  const closeBtnRef = useRef<HTMLButtonElement>(null)
-  const [copied, setCopied] = useState(false)
-
-  useEffect(() => {
-    closeBtnRef.current?.focus()
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
-
-  const copyCode = async () => {
-    try {
-      await navigator.clipboard.writeText(c.invite_code)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1800)
-    } catch {
-      setCopied(false)
-    }
-  }
-
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby={titleId}
-      onClick={e => e.target === e.currentTarget && onClose()}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
-    >
-      <div className="w-full max-w-[460px] rounded-xl border border-[#262D37] bg-[#12161B] p-6">
-        <div className="mb-4 flex items-start justify-between gap-3 border-b border-[#262D37] pb-4">
-          <div className="flex items-center gap-3">
-            <div
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border bg-[#080A0C]"
-              style={{ borderColor: `${col}44` }}
-            >
-              {c.type === 'squad' ? (
-                <Shield size={18} color={col} aria-hidden="true" />
-              ) : (
-                <GraduationCap size={18} color={col} aria-hidden="true" />
-              )}
-            </div>
-            <div>
-              <h2 id={titleId} className="font-mono text-base font-bold text-[#F3F4F6]">
-                {c.name}
-              </h2>
-              <p className="text-xs text-[#8E99A8]">
-                {TYPE_LABEL[c.type]} · Peran: {role === 'leader' ? 'Leader' : 'Anggota'}
-              </p>
-            </div>
-          </div>
-
-          <button
-            ref={closeBtnRef}
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup detail komunitas"
-            className="flex h-11 w-11 items-center justify-center rounded-lg text-[#8E99A8] transition-colors hover:bg-[#191F26] hover:text-[#F3F4F6]"
-          >
-            <X size={18} aria-hidden="true" />
-          </button>
-        </div>
-
-        {c.description && (
-          <p className="mb-4 text-sm leading-relaxed text-[#C4CCD6]">{c.description}</p>
-        )}
-
-        <div className="mb-4 grid grid-cols-3 gap-2.5">
-          <div className="rounded-lg border border-[#262D37] bg-[#080A0C] p-3">
-            <div className="text-xs text-[#8E99A8]">Anggota</div>
-            <div className="mt-1 font-mono text-base font-bold text-[#F3F4F6]">{c.member_count}</div>
-          </div>
-          <div className="rounded-lg border border-[#262D37] bg-[#080A0C] p-3">
-            <div className="text-xs text-[#8E99A8]">EXP Total</div>
-            <div className="mt-1 font-mono text-base font-bold" style={{ color: col }}>
-              {formatExp(c.weekly_exp_total)}
-            </div>
-          </div>
-          <div className="rounded-lg border border-[#262D37] bg-[#080A0C] p-3">
-            <div className="text-xs text-[#8E99A8]">Kontribusimu</div>
-            <div className="mt-1 font-mono text-base font-bold text-[#34D399]">
-              +{formatExp(weekly_exp_contribution)}
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-[#262D37] bg-[#080A0C] px-4 py-3">
-          <div>
-            <div className="font-mono text-xs text-[#8E99A8]">KODE UNDANGAN</div>
-            <div className="mt-0.5 font-mono text-base font-bold tracking-widest text-[#F3F4F6]">
-              {c.invite_code}
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={copyCode}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#5E6B7D] bg-[#12161B] px-3.5 font-mono text-xs font-semibold text-[#C4CCD6] transition-colors hover:border-[#2DD4BF] hover:bg-[#191F26] hover:text-[#F3F4F6]"
-          >
-            {copied ? (
-              <>
-                <Check size={14} color="#34D399" aria-hidden="true" />
-                <span>Tersalin</span>
-              </>
-            ) : (
-              <>
-                <Copy size={14} aria-hidden="true" />
-                <span>Salin</span>
-              </>
-            )}
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
 export default function CommunityPage() {
   const router = useRouter()
   const lastTriggerRef = useRef<HTMLElement | null>(null)
@@ -709,7 +576,6 @@ export default function CommunityPage() {
   const [loading, setLoading] = useState(true)
   const [errorMsg, setErrorMsg] = useState('')
   const [modal, setModal] = useState<null | 'join' | 'squad' | 'school'>(null)
-  const [selectedMembership, setSelectedMembership] = useState<Membership | null>(null)
 
   const load = useCallback(async () => {
     setErrorMsg('')
@@ -757,11 +623,6 @@ export default function CommunityPage() {
 
   const closeModal = () => {
     setModal(null)
-    lastTriggerRef.current?.focus()
-  }
-
-  const closeDetail = () => {
-    setSelectedMembership(null)
     lastTriggerRef.current?.focus()
   }
 
@@ -926,14 +787,7 @@ export default function CommunityPage() {
         ) : (
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
             {shown.map(m => (
-              <CommunityCard
-                key={m.community.id}
-                membership={m}
-                onSelect={trigger => {
-                  lastTriggerRef.current = trigger
-                  setSelectedMembership(m)
-                }}
-              />
+              <CommunityCard key={m.community.id} membership={m} />
             ))}
           </div>
         )}
@@ -969,9 +823,6 @@ export default function CommunityPage() {
             void load()
           }}
         />
-      )}
-      {selectedMembership && (
-        <DetailModal membership={selectedMembership} onClose={closeDetail} />
       )}
     </div>
   )

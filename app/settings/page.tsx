@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useId, useRef } from 'react'
 import Link from 'next/link'
+import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { createSupabaseBrowserClient } from '@/lib/supabase/browser'
 import Navbar from '@/components/navigation/Navbar'
@@ -462,9 +463,12 @@ export default function SettingsPage() {
                 style={{ borderColor: accentColor }}
               >
                 {currentAvatar ? (
-                  <img
+                  <Image
                     src={currentAvatar}
                     alt={`Avatar ${profile?.display_name || profile?.username || 'pengguna'}`}
+                    width={80}
+                    height={80}
+                    unoptimized
                     className="h-full w-full object-cover"
                   />
                 ) : (

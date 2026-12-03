@@ -4,10 +4,11 @@ import { useState, useId } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   User, Mail, Lock, Eye, EyeOff,
-  ArrowRight, Loader2, AlertCircle, Terminal,
+  ArrowRight, ArrowLeft, Loader2, AlertCircle, CheckCircle2, Terminal,
 } from 'lucide-react'
+import { createSupabaseBrowserClient } from '@/lib/supabase/browser'
 
-type Mode = 'login' | 'register'
+type Mode = 'login' | 'register' | 'reset'
 
 interface FormState {
   username: string
@@ -87,6 +88,7 @@ export default function LoginPage() {
   })
   const [showPass, setShowPass] = useState(false)
   const [error, setError] = useState('')
+  const [resetSent, setResetSent] = useState('')
   const [loading, setLoading] = useState(false)
 
   const setField = (field: keyof FormState) => (value: string) => {
@@ -96,6 +98,7 @@ export default function LoginPage() {
   const validate = (): string | null => {
     if (!form.email.trim()) return 'Email tidak boleh kosong.'
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) return 'Format email tidak valid.'
+    if (mode === 'reset') return null
     if (!form.password) return 'Password tidak boleh kosong.'
 
     if (mode === 'register') {
@@ -120,9 +123,23 @@ export default function LoginPage() {
     }
 
     setError('')
+    setResetSent('')
     setLoading(true)
 
     try {
+      if (mode === 'reset') {
+        const sb = createSupabaseBrowserClient()
+        const { error: resetError } = await sb.auth.resetPasswordForEmail(form.email.trim(), {
+          redirectTo: `${window.location.origin}/api/auth/callback?redirect_to=/reset-password`,
+        })
+        if (resetError) {
+          setError(resetError.message || 'Gagal mengirim email reset password.')
+          return
+        }
+        setResetSent('Tautan reset password telah dikirim ke email kamu. Periksa kotak masuk atau folder spam.')
+        return
+      }
+
       const res = await fetch(mode === 'login' ? '/api/auth/login' : '/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -161,6 +178,7 @@ export default function LoginPage() {
   const switchMode = (nextMode: Mode) => {
     setMode(nextMode)
     setError('')
+    setResetSent('')
     setForm({ username: '', email: '', password: '', confirm: '' })
   }
 
@@ -177,31 +195,45 @@ export default function LoginPage() {
           <p className="mt-1 text-xs text-[#8E99A8]">Socratic Interactive RPG Academy</p>
         </div>
 
-        <div
-          role="tablist"
-          aria-label="Mode autentikasi"
-          className="mb-6 grid grid-cols-2 gap-1 rounded-lg border border-[#262D37] bg-[#080A0C] p-1"
-        >
-          {(['login', 'register'] as Mode[]).map(m => {
-            const active = mode === m
-            return (
-              <button
-                key={m}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => switchMode(m)}
-                className={`min-h-[44px] rounded-md font-mono text-xs font-semibold tracking-wider transition-colors ${
-                  active
-                    ? 'border border-[#2DD4BF]/40 bg-[#191F26] text-[#2DD4BF]'
-                    : 'border border-transparent text-[#8E99A8] hover:text-[#F3F4F6]'
-                }`}
-              >
-                {m === 'login' ? 'MASUK' : 'DAFTAR'}
-              </button>
-            )
-          })}
-        </div>
+        {mode === 'reset' ? (
+          <div className="mb-5 flex items-center justify-between border-b border-[#262D37] pb-3">
+            <span className="font-mono text-xs font-bold text-[#F3F4F6]">RESET PASSWORD</span>
+            <button
+              type="button"
+              onClick={() => switchMode('login')}
+              className="inline-flex min-h-[36px] items-center gap-1 font-mono text-xs font-medium text-[#2DD4BF] hover:underline"
+            >
+              <ArrowLeft size={13} aria-hidden="true" />
+              <span>Kembali</span>
+            </button>
+          </div>
+        ) : (
+          <div
+            role="tablist"
+            aria-label="Mode autentikasi"
+            className="mb-6 grid grid-cols-2 gap-1 rounded-lg border border-[#262D37] bg-[#080A0C] p-1"
+          >
+            {(['login', 'register'] as const).map(m => {
+              const active = mode === m
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => switchMode(m)}
+                  className={`min-h-[44px] rounded-md font-mono text-xs font-semibold tracking-wider transition-colors ${
+                    active
+                      ? 'border border-[#2DD4BF]/40 bg-[#191F26] text-[#2DD4BF]'
+                      : 'border border-transparent text-[#8E99A8] hover:text-[#F3F4F6]'
+                  }`}
+                >
+                  {m === 'login' ? 'MASUK' : 'DAFTAR'}
+                </button>
+              )
+            })}
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
           {mode === 'register' && (
@@ -228,31 +260,45 @@ export default function LoginPage() {
             hasError={lowerError.includes('email')}
           />
 
-          <InputField
-            label="PASSWORD"
-            type={showPass ? 'text' : 'password'}
-            value={form.password}
-            onChange={setField('password')}
-            placeholder={mode === 'register' ? 'Minimal 8 karakter' : 'Password'}
-            Icon={Lock}
-            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-            hasError={lowerError.includes('password') && !lowerError.includes('konfirmasi')}
-            rightSlot={
+          {mode !== 'reset' && (
+            <InputField
+              label="PASSWORD"
+              type={showPass ? 'text' : 'password'}
+              value={form.password}
+              onChange={setField('password')}
+              placeholder={mode === 'register' ? 'Minimal 8 karakter' : 'Password'}
+              Icon={Lock}
+              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+              hasError={lowerError.includes('password') && !lowerError.includes('konfirmasi')}
+              rightSlot={
+                <button
+                  type="button"
+                  onClick={() => setShowPass(prev => !prev)}
+                  aria-label={showPass ? 'Sembunyikan password' : 'Tampilkan password'}
+                  aria-pressed={showPass}
+                  className="flex h-10 w-10 items-center justify-center rounded-md text-[#8E99A8] transition-colors hover:text-[#F3F4F6]"
+                >
+                  {showPass ? (
+                    <EyeOff size={16} aria-hidden="true" />
+                  ) : (
+                    <Eye size={16} aria-hidden="true" />
+                  )}
+                </button>
+              }
+            />
+          )}
+
+          {mode === 'login' && (
+            <div className="-mt-2 flex justify-end">
               <button
                 type="button"
-                onClick={() => setShowPass(prev => !prev)}
-                aria-label={showPass ? 'Sembunyikan password' : 'Tampilkan password'}
-                aria-pressed={showPass}
-                className="flex h-10 w-10 items-center justify-center rounded-md text-[#8E99A8] transition-colors hover:text-[#F3F4F6]"
+                onClick={() => switchMode('reset')}
+                className="inline-flex min-h-[36px] items-center text-xs font-medium text-[#C4CCD6] underline-offset-4 hover:text-[#2DD4BF] hover:underline"
               >
-                {showPass ? (
-                  <EyeOff size={16} aria-hidden="true" />
-                ) : (
-                  <Eye size={16} aria-hidden="true" />
-                )}
+                Lupa password?
               </button>
-            }
-          />
+            </div>
+          )}
 
           {mode === 'register' && (
             <InputField
@@ -280,6 +326,16 @@ export default function LoginPage() {
             </div>
           )}
 
+          {resetSent && (
+            <div
+              role="status"
+              className="flex items-start gap-2.5 rounded-lg border border-[#1E3D2D] bg-[#0D1C15] px-3.5 py-2.5 text-xs text-[#34D399]"
+            >
+              <CheckCircle2 size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+              <span className="leading-relaxed">{resetSent}</span>
+            </div>
+          )}
+
           <button
             type="submit"
             disabled={loading}
@@ -292,7 +348,13 @@ export default function LoginPage() {
               </>
             ) : (
               <>
-                <span>{mode === 'login' ? 'Mulai Petualangan' : 'Buat Akun'}</span>
+                <span>
+                  {mode === 'login'
+                    ? 'Mulai Petualangan'
+                    : mode === 'register'
+                      ? 'Buat Akun'
+                      : 'Kirim Tautan Reset'}
+                </span>
                 <ArrowRight size={16} strokeWidth={2.25} aria-hidden="true" />
               </>
             )}

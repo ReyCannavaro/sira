@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import Image from 'next/image'
 import { usePathname, useRouter } from 'next/navigation'
 import { LogOut, Map, Menu, Settings, Trophy, Users, Wrench, X } from 'lucide-react'
 
@@ -29,11 +30,12 @@ function Avatar({
 }) {
   if (avatarUrl) {
     return (
-      <img
+      <Image
         src={avatarUrl}
         alt={label}
         width={size}
         height={size}
+        unoptimized
         className="block shrink-0 rounded-full object-cover"
         style={{ width: size, height: size }}
       />

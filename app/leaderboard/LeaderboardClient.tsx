@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useState, useEffect } from 'react'
+import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { Trophy, Medal, Zap, Shield } from 'lucide-react'
 import Navbar from '@/components/navigation/Navbar'
@@ -79,7 +80,7 @@ function Avatar({ entry, size = 40 }: { entry: Entry; size?: number }) {
       }}
     >
       {entry.avatar_url ? (
-        <img src={entry.avatar_url} alt={entry.display_name || entry.username} width={size} height={size} className="h-full w-full object-cover" />
+        <Image src={entry.avatar_url} alt={entry.display_name || entry.username} width={size} height={size} unoptimized className="h-full w-full object-cover" />
       ) : (
         initial
       )}
@@ -167,7 +168,7 @@ function Podium({ entries }: { entries: Entry[] }) {
               }}
             >
               {e.avatar_url ? (
-                <img src={e.avatar_url} alt={e.display_name || e.username} width={rank === 1 ? 56 : 46} height={rank === 1 ? 56 : 46} className="h-full w-full object-cover" />
+                <Image src={e.avatar_url} alt={e.display_name || e.username} width={rank === 1 ? 56 : 46} height={rank === 1 ? 56 : 46} unoptimized className="h-full w-full object-cover" />
               ) : (
                 initial
               )}
