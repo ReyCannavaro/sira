@@ -171,4 +171,4 @@ Fokus fase ini adalah memastikan proyek mudah diverifikasi, aman saat refactor, 
 - [x] **P2**: Pindahkan mutasi stats/streak/community ke PostgreSQL RPC atomik + weekly reset job
 - [x] **P2**: Terapkan validasi `zod` di seluruh API routes & validasi `env`
 - [x] **P2**: Refactor halaman besar ke `components/*`, optimasi `proxy.ts`, & ubah `/adventure` ke Server Component
-- [ ] **P3**: Tambahkan Vitest + Playwright, `supabase/migrations/`, `.env.example`, CI workflow, & `README.md` lengkap
+- [x] **P3**: Tambahkan Vitest + Playwright, `supabase/migrations/`, `.env.example`, CI workflow, & `README.md` lengkap

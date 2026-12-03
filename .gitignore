@@ -45,3 +45,8 @@ Thumbs.db
 # Supabase local
 supabase/.branches
 supabase/.temp
+
+# Testing & audit artifacts
+/test-results/
+/playwright-report/
+/.antislop-pixel/
