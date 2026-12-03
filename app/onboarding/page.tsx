@@ -1,553 +1,541 @@
-"use client";
+'use client'
 
-import { useState, useEffect, useCallback } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useEffect, useCallback } from 'react'
+import { useRouter } from 'next/navigation'
 import {
-  Swords, Globe, Database, ChevronRight,
+  Swords, Globe, Database, ChevronRight, ChevronLeft,
   Loader2, AlertCircle, MapPin, Check,
   Zap, Brain, Code2, BarChart3,
-  Network, Layers, Terminal, ArrowRight
-} from "lucide-react";
+  Network, Layers, Terminal, ArrowRight,
+} from 'lucide-react'
 
-type HeroClassId = "logic_warrior" | "web_mage" | "data_ranger";
+type HeroClassId = 'logic_warrior' | 'web_mage' | 'data_ranger'
 
 interface HeroClass {
-  id:          HeroClassId;
-  Icon:        React.ElementType;
-  name:        string;
-  tagline:     string;
-  focus:       string;
-  startRegion: string;
-  regionColor: string;
-  accentDark:  string;
-  desc:        string;
-  skills:      { label: string; Icon: React.ElementType; color: string }[];
-  radar:       { label: string; value: number }[];
-  difficulty:  { label: string; level: number; max: number }[];
+  id: HeroClassId
+  Icon: React.ElementType
+  name: string
+  tagline: string
+  focus: string
+  startRegion: string
+  regionColor: string
+  desc: string
+  skills: { label: string; Icon: React.ElementType }[]
+  radar: { label: string; value: number }[]
+  difficulty: { label: string; level: number; max: number }[]
 }
 
 const HEROES: HeroClass[] = [
   {
-    id: "logic_warrior", Icon: Swords,
-    name: "Logic Warrior",
-    tagline: "Kuasai logika, taklukkan algoritma",
-    focus: "Algoritma & Struktur Data",
-    startRegion: "Logic Citadel",
-    regionColor: "#F59E0B",
-    accentDark: "rgba(245,158,11,0.07)",
-    desc: "Pejuang yang memecahkan masalah dengan logika tajam. Dilatih untuk berpikir algoritmik, menguasai struktur data, dan merancang solusi efisien.",
+    id: 'logic_warrior',
+    Icon: Swords,
+    name: 'Logic Warrior',
+    tagline: 'Kuasai logika, taklukkan algoritma',
+    focus: 'Algoritma & Struktur Data',
+    startRegion: 'Logic Citadel',
+    regionColor: '#F59E0B',
+    desc: 'Pejuang yang memecahkan masalah dengan logika tajam. Dilatih untuk berpikir algoritmik, menguasai struktur data, dan merancang solusi efisien.',
     skills: [
-      { label: "Algoritma",      Icon: Brain,     color: "#F59E0B" },
-      { label: "Struktur Data",  Icon: Layers,    color: "#FB923C" },
-      { label: "Problem Solving",Icon: Zap,       color: "#FBBF24" },
-      { label: "Complexity",     Icon: BarChart3,  color: "#F59E0B" },
+      { label: 'Algoritma', Icon: Brain },
+      { label: 'Struktur Data', Icon: Layers },
+      { label: 'Problem Solving', Icon: Zap },
+      { label: 'Complexity', Icon: BarChart3 },
     ],
     radar: [
-      { label: "Logic",    value: 95 },
-      { label: "Speed",    value: 60 },
-      { label: "Creative", value: 70 },
-      { label: "Data",     value: 65 },
-      { label: "Build",    value: 50 },
+      { label: 'Logic', value: 95 },
+      { label: 'Speed', value: 60 },
+      { label: 'Creative', value: 70 },
+      { label: 'Data', value: 65 },
+      { label: 'Build', value: 50 },
     ],
     difficulty: [
-      { label: "Kurva Belajar",  level: 4, max: 5 },
-      { label: "Kreativitas",    level: 3, max: 5 },
-      { label: "Matematika",     level: 4, max: 5 },
+      { label: 'Kurva Belajar', level: 4, max: 5 },
+      { label: 'Kreativitas', level: 3, max: 5 },
+      { label: 'Matematika', level: 4, max: 5 },
     ],
   },
   {
-    id: "web_mage", Icon: Globe,
-    name: "Web Mage",
-    tagline: "Ciptakan dunia digital dengan sihir kode",
-    focus: "HTML / CSS / JavaScript / React",
-    startRegion: "Coastal Republic",
-    regionColor: "#22D3EE",
-    accentDark: "rgba(34,211,238,0.07)",
-    desc: "Penyihir yang membangun antarmuka indah dan aplikasi web yang hidup. Menguasai frontend development dari dasar hingga React dan Next.js modern.",
+    id: 'web_mage',
+    Icon: Globe,
+    name: 'Web Mage',
+    tagline: 'Ciptakan dunia digital dengan kode',
+    focus: 'HTML / CSS / JavaScript / React',
+    startRegion: 'Coastal Republic',
+    regionColor: '#2DD4BF',
+    desc: 'Penyihir yang membangun antarmuka rapi dan aplikasi web yang hidup. Menguasai frontend development dari dasar hingga React dan Next.js modern.',
     skills: [
-      { label: "HTML & CSS",  Icon: Code2,    color: "#22D3EE" },
-      { label: "JavaScript",  Icon: Terminal, color: "#38BDF8" },
-      { label: "React",       Icon: Network,  color: "#67E8F9" },
-      { label: "UI/UX",       Icon: Layers,   color: "#A5F3FC" },
+      { label: 'HTML & CSS', Icon: Code2 },
+      { label: 'JavaScript', Icon: Terminal },
+      { label: 'React', Icon: Network },
+      { label: 'UI/UX', Icon: Layers },
     ],
     radar: [
-      { label: "Logic",    value: 65 },
-      { label: "Speed",    value: 85 },
-      { label: "Creative", value: 90 },
-      { label: "Data",     value: 55 },
-      { label: "Build",    value: 95 },
+      { label: 'Logic', value: 65 },
+      { label: 'Speed', value: 85 },
+      { label: 'Creative', value: 90 },
+      { label: 'Data', value: 55 },
+      { label: 'Build', value: 95 },
     ],
     difficulty: [
-      { label: "Kurva Belajar",  level: 2, max: 5 },
-      { label: "Kreativitas",    level: 5, max: 5 },
-      { label: "Matematika",     level: 2, max: 5 },
+      { label: 'Kurva Belajar', level: 2, max: 5 },
+      { label: 'Kreativitas', level: 5, max: 5 },
+      { label: 'Matematika', level: 2, max: 5 },
     ],
   },
   {
-    id: "data_ranger", Icon: Database,
-    name: "Data Ranger",
-    tagline: "Temukan pola tersembunyi di balik data",
-    focus: "Python & Machine Learning",
-    startRegion: "Data Highlands",
-    regionColor: "#A78BFA",
-    accentDark: "rgba(167,139,250,0.07)",
-    desc: "Penjelajah yang mahir membaca pola tersembunyi di balik tumpukan data. Menyelami Python, analisis data, machine learning, dan kecerdasan buatan.",
+    id: 'data_ranger',
+    Icon: Database,
+    name: 'Data Ranger',
+    tagline: 'Temukan pola tersembunyi di balik data',
+    focus: 'Python & Machine Learning',
+    startRegion: 'Data Highlands',
+    regionColor: '#A78BFA',
+    desc: 'Penjelajah yang mahir membaca pola tersembunyi di balik tumpukan data. Menyelami Python, analisis data, machine learning, dan kecerdasan buatan.',
     skills: [
-      { label: "Python",           Icon: Terminal,  color: "#A78BFA" },
-      { label: "Data Analysis",    Icon: BarChart3,  color: "#C4B5FD" },
-      { label: "Machine Learning", Icon: Brain,     color: "#818CF8" },
-      { label: "Neural Networks",  Icon: Network,   color: "#A78BFA" },
+      { label: 'Python', Icon: Terminal },
+      { label: 'Data Analysis', Icon: BarChart3 },
+      { label: 'Machine Learning', Icon: Brain },
+      { label: 'Neural Networks', Icon: Network },
     ],
     radar: [
-      { label: "Logic",    value: 80 },
-      { label: "Speed",    value: 60 },
-      { label: "Creative", value: 70 },
-      { label: "Data",     value: 98 },
-      { label: "Build",    value: 55 },
+      { label: 'Logic', value: 80 },
+      { label: 'Speed', value: 60 },
+      { label: 'Creative', value: 70 },
+      { label: 'Data', value: 98 },
+      { label: 'Build', value: 55 },
     ],
     difficulty: [
-      { label: "Kurva Belajar",  level: 5, max: 5 },
-      { label: "Kreativitas",    level: 4, max: 5 },
-      { label: "Matematika",     level: 5, max: 5 },
+      { label: 'Kurva Belajar', level: 5, max: 5 },
+      { label: 'Kreativitas', level: 4, max: 5 },
+      { label: 'Matematika', level: 5, max: 5 },
     ],
   },
-];
+]
 
-const LINES = [
-  { text: "Di suatu masa...", sub: null },
-  { text: "Digital Realm sedang dalam bahaya.", sub: null },
-  { text: "Ancaman dari dalam sistem mulai menyebar.", sub: "Kode-kode kuno perlahan membusuk. Dunia digital terancam runtuh." },
-  { text: "Hanya satu harapan yang tersisa...", sub: null },
-  { text: "Seorang Pahlawan Kode.", sub: "Seseorang yang menguasai ilmu koding dan mampu memulihkan keseimbangan." },
-  { text: "Kamu dipilih.", sub: "Perjalananmu dimulai sekarang. Pilih jalanmu, kuasai kekuatanmu." },
-];
+const PROLOGUE_LINES = [
+  {
+    text: 'Di suatu masa, Digital Realm sedang dalam bahaya.',
+    sub: 'Ancaman dari dalam sistem mulai menyebar dan membuat kode-kode kuno perlahan membusuk.',
+  },
+  {
+    text: 'Hanya satu harapan yang tersisa: seorang Pahlawan Kode.',
+    sub: 'Seseorang yang menguasai logika, struktur, dan disiplin penulisan kode untuk memulihkan sistem.',
+  },
+  {
+    text: 'Kamu dipilih untuk memulai perjalanan ini.',
+    sub: 'Pilih hero class awalmu dan kuasai tiap region secara bertahap.',
+  },
+]
 
 function Prologue({ onDone }: { onDone: () => void }) {
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(0)
+  const current = PROLOGUE_LINES[step]
+  const isLast = step === PROLOGUE_LINES.length - 1
+  const progress = Math.round(((step + 1) / PROLOGUE_LINES.length) * 100)
 
   useEffect(() => {
-    if (step >= LINES.length) { const t = setTimeout(onDone, 700); return () => clearTimeout(t); }
-    const t = setTimeout(() => setStep(s => s + 1), 2300);
-    return () => clearTimeout(t);
-  }, [step, onDone]);
-
-  const current  = LINES[Math.min(step, LINES.length - 1)];
-  const progress = Math.min((step / LINES.length) * 100, 100);
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onDone()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [onDone])
 
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 100, background: "#020810", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
-      <div style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
-        {Array.from({ length: 90 }).map((_, i) => (
-          <div key={i} style={{
-            position: "absolute",
-            left: `${(i * 17 + 3) % 100}%`,
-            top:  `${(i * 13 + 7) % 100}%`,
-            width:  i % 5 === 0 ? 2 : 1,
-            height: i % 5 === 0 ? 2 : 1,
-            borderRadius: "50%",
-            background: i % 3 === 0 ? "#22D3EE" : i % 3 === 1 ? "#A78BFA" : "#F8FAFC",
-            opacity: 0.08 + (i % 7) * 0.06,
-            animation: `pulse-glow ${2 + (i % 4)}s ease-in-out infinite`,
-            animationDelay: `${(i % 8) * 0.35}s`,
-          }} />
-        ))}
-      </div>
-
-      <div style={{ position: "relative", zIndex: 1, textAlign: "center", maxWidth: 600, padding: "0 32px" }}>
-        <div key={step} style={{ minHeight: 120, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", animation: "fadeUp 0.7s ease both" }}>
-          {step < LINES.length && (
-            <>
-              <p style={{ fontSize: 26, fontWeight: 700, color: "#F1F5F9", fontFamily: "var(--font-geist-mono)", marginBottom: 14, lineHeight: 1.3 }}>
-                {current.text}
-              </p>
-              {current.sub && (
-                <p style={{ fontSize: 14, color: "#3D5068", lineHeight: 1.7 }}>{current.sub}</p>
-              )}
-            </>
-          )}
+    <main className="flex min-h-screen items-center justify-center bg-[#0B0D10] px-4 py-8 text-[#F3F4F6]">
+      <section
+        aria-label="Prolog SIRA"
+        className="w-full max-w-xl rounded-xl border border-[#262D37] bg-[#12161B] p-6 sm:p-8"
+      >
+        <div className="mb-6 flex items-center justify-between border-b border-[#262D37] pb-4">
+          <span className="font-mono text-xs font-semibold text-[#8E99A8]">
+            PROLOG · {String(step + 1).padStart(2, '0')} / {String(PROLOGUE_LINES.length).padStart(2, '0')}
+          </span>
+          <button
+            type="button"
+            onClick={onDone}
+            className="inline-flex min-h-[44px] items-center rounded-lg border border-[#5E6B7D] px-3.5 font-mono text-xs font-semibold text-[#C4CCD6] transition-colors hover:border-[#2DD4BF] hover:bg-[#191F26] hover:text-[#F3F4F6]"
+          >
+            Lewati Prolog
+          </button>
         </div>
 
-        <div style={{ marginTop: 48, width: 120, margin: "48px auto 0" }}>
-          <div style={{ height: 2, background: "rgba(255,255,255,0.05)", borderRadius: 99, overflow: "hidden" }}>
-            <div style={{ height: "100%", borderRadius: 99, transition: "width 0.6s ease", width: `${progress}%`, background: "linear-gradient(90deg, #22D3EE, #A78BFA)", boxShadow: "0 0 8px rgba(34,211,238,0.5)" }} />
-          </div>
+        <div className="min-h-[140px]">
+          <h1 className="font-mono text-xl font-bold leading-snug text-[#F3F4F6] sm:text-2xl">
+            {current.text}
+          </h1>
+          <p className="mt-3 text-sm leading-relaxed text-[#C4CCD6]">
+            {current.sub}
+          </p>
         </div>
 
-        <button onClick={onDone} style={{ marginTop: 28, background: "none", border: "none", cursor: "pointer", fontSize: 10, color: "#1E2D3D", letterSpacing: "0.15em", fontFamily: "var(--font-geist-mono)", transition: "color 0.2s" }}
-          onMouseEnter={e => (e.currentTarget.style.color = "#3D5068")}
-          onMouseLeave={e => (e.currentTarget.style.color = "#1E2D3D")}
-        >LEWATI</button>
-      </div>
+        <div className="my-6 h-1.5 w-full overflow-hidden rounded-full bg-[#080A0C]">
+          <div
+            className="h-full rounded-full bg-[#2DD4BF] transition-all duration-150"
+            style={{ width: `${progress}%` }}
+          />
+        </div>
 
-      <style jsx>{`
-        @keyframes fadeUp {
-          from { opacity: 0; transform: translateY(14px); }
-          to   { opacity: 1; transform: translateY(0); }
-        }
-      `}</style>
-    </div>
-  );
+        <div className="flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => setStep(s => Math.max(0, s - 1))}
+            disabled={step === 0}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#5E6B7D] px-4 text-xs font-medium text-[#C4CCD6] transition-colors hover:bg-[#191F26] hover:text-[#F3F4F6] disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <ChevronLeft size={15} aria-hidden="true" />
+            <span>Kembali</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => (isLast ? onDone() : setStep(s => s + 1))}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#2DD4BF] px-5 font-mono text-xs font-bold text-[#080A0C] transition-colors hover:bg-[#5EEAD4]"
+          >
+            <span>{isLast ? 'Pilih Hero Class' : 'Lanjut'}</span>
+            <ChevronRight size={15} aria-hidden="true" />
+          </button>
+        </div>
+      </section>
+    </main>
+  )
 }
 
 function PentagonChart({ data, color }: { data: { label: string; value: number }[]; color: string }) {
-  const size   = 110;
-  const cx     = size / 2;
-  const cy     = size / 2;
-  const radius = 42;
-  const levels = 4;
-  const n      = data.length;
-  const angle = (i: number) => (Math.PI * 2 * i) / n - Math.PI / 2;
+  const size = 128
+  const cx = size / 2
+  const cy = size / 2
+  const radius = 42
+  const levels = 4
+  const n = data.length
+  const angle = (i: number) => (Math.PI * 2 * i) / n - Math.PI / 2
   const pt = (i: number, r: number) => ({
     x: cx + r * Math.cos(angle(i)),
     y: cy + r * Math.sin(angle(i)),
-  });
+  })
 
   const gridPolygons = Array.from({ length: levels }, (_, l) => {
-    const r = (radius * (l + 1)) / levels;
+    const r = (radius * (l + 1)) / levels
     return Array.from({ length: n }, (_, i) => pt(i, r))
       .map(p => `${p.x},${p.y}`)
-      .join(" ");
-  });
+      .join(' ')
+  })
 
-  const dataPoints = data.map((d, i) => {
-    const r = (d.value / 100) * radius;
-    return pt(i, r);
-  });
-  const dataPolygon = dataPoints.map(p => `${p.x},${p.y}`).join(" ");
-
+  const dataPoints = data.map((d, i) => pt(i, (d.value / 100) * radius))
+  const dataPolygon = dataPoints.map(p => `${p.x},${p.y}`).join(' ')
   const spokes = Array.from({ length: n }, (_, i) => {
-    const outer = pt(i, radius);
-    return { x1: cx, y1: cy, x2: outer.x, y2: outer.y };
-  });
+    const outer = pt(i, radius)
+    return { x1: cx, y1: cy, x2: outer.x, y2: outer.y }
+  })
 
   return (
-    <svg width={size} height={size} style={{ overflow: "visible" }}>
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true" className="overflow-visible">
       {gridPolygons.map((pts, l) => (
-        <polygon key={l} points={pts}
-          fill="none"
-          stroke={`${color}18`}
-          strokeWidth="0.8"
-        />
+        <polygon key={l} points={pts} fill="none" stroke="#262D37" strokeWidth="1" />
       ))}
 
       {spokes.map((s, i) => (
-        <line key={i} x1={s.x1} y1={s.y1} x2={s.x2} y2={s.y2}
-          stroke={`${color}15`} strokeWidth="0.8"
-        />
+        <line key={i} x1={s.x1} y1={s.y1} x2={s.x2} y2={s.y2} stroke="#262D37" strokeWidth="1" />
       ))}
 
-      <polygon points={dataPolygon}
-        fill={`${color}15`}
-        stroke={color}
-        strokeWidth="1.5"
-        strokeLinejoin="round"
-        style={{ filter: `drop-shadow(0 0 4px ${color}55)` }}
-      />
+      <polygon points={dataPolygon} fill={`${color}26`} stroke={color} strokeWidth="1.5" strokeLinejoin="round" />
 
       {dataPoints.map((p, i) => (
-        <circle key={i} cx={p.x} cy={p.y} r={2.5}
-          fill={color}
-          style={{ filter: `drop-shadow(0 0 3px ${color})` }}
-        />
+        <circle key={i} cx={p.x} cy={p.y} r={2.5} fill={color} />
       ))}
 
       {data.map((d, i) => {
-        const labelRadius = radius + 14;
-        const p = pt(i, labelRadius);
+        const p = pt(i, radius + 15)
         return (
-          <text key={i} x={p.x} y={p.y}
-            textAnchor="middle" dominantBaseline="middle"
-            fontSize={8} fill={`${color}88`}
-            fontFamily="var(--font-geist-mono)"
+          <text
+            key={d.label}
+            x={p.x}
+            y={p.y}
+            textAnchor="middle"
+            dominantBaseline="middle"
+            fontSize={9}
+            fill="#C4CCD6"
+            className="font-mono"
           >
             {d.label}
           </text>
-        );
+        )
       })}
     </svg>
-  );
+  )
 }
 
 function DifficultyRow({ label, level, max, color }: { label: string; level: number; max: number; color: string }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-      <span style={{ fontSize: 10, color: "#3D5068", fontFamily: "var(--font-inter)", minWidth: 100 }}>{label}</span>
-      <div style={{ display: "flex", gap: 4 }}>
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-xs text-[#C4CCD6]">{label}</span>
+      <div className="flex gap-1.5" aria-label={`${label} ${level} dari ${max}`}>
         {Array.from({ length: max }, (_, i) => (
-          <div key={i} style={{
-            width: 8, height: 8, borderRadius: "50%",
-            background: i < level ? color : "rgba(30,41,59,0.6)",
-            boxShadow: i < level ? `0 0 5px ${color}88` : "none",
-            transition: "all 0.3s ease",
-          }} />
+          <span
+            key={i}
+            className="h-2.5 w-2.5 rounded-sm border"
+            style={{
+              background: i < level ? color : '#080A0C',
+              borderColor: i < level ? color : '#5E6B7D',
+            }}
+          />
         ))}
       </div>
     </div>
-  );
+  )
 }
 
 function HeroCard({ hero, selected, onSelect }: { hero: HeroClass; selected: boolean; onSelect: () => void }) {
-  const [hovered, setHovered] = useState(false);
-  const active = selected || hovered;
-  const { Icon } = hero;
+  const { Icon } = hero
+  const totalDiff = hero.difficulty.reduce((sum, d) => sum + d.level, 0)
+  const diffLabel = totalDiff >= 12 ? 'EXPERT' : totalDiff >= 8 ? 'MENENGAH' : 'PEMULA FRIENDLY'
 
   return (
-    <div
+    <button
+      type="button"
       onClick={onSelect}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+      aria-pressed={selected}
+      className="relative flex h-full flex-col rounded-xl border p-5 text-left transition-colors"
       style={{
-        position: "relative",
-        display: "flex", flexDirection: "column",
-        borderRadius: 16, padding: "22px 22px 20px",
-        cursor: "pointer",
-        background: active ? hero.accentDark : "rgba(6,12,24,0.7)",
-        border: `1px solid ${active ? `${hero.regionColor}40` : "rgba(30,41,59,0.6)"}`,
-        boxShadow: selected
-          ? `0 0 40px ${hero.regionColor}15, inset 0 1px 0 ${hero.regionColor}12`
-          : active ? "0 8px 32px rgba(0,0,0,0.3)" : "none",
-        transform: hovered && !selected ? "translateY(-4px)" : selected ? "scale(1.01)" : "none",
-        transition: "all 0.25s cubic-bezier(.16,1,.3,1)",
-        height: "100%",
+        background: selected ? '#191F26' : '#12161B',
+        borderColor: selected ? hero.regionColor : '#262D37',
       }}
     >
       {selected && (
-        <div style={{ position: "absolute", top: 14, right: 14, width: 22, height: 22, borderRadius: "50%", background: hero.regionColor, display: "flex", alignItems: "center", justifyContent: "center" }}>
-          <Check size={12} color="#020810" strokeWidth={3} />
-        </div>
+        <span
+          className="absolute right-4 top-4 flex h-6 w-6 items-center justify-center rounded-full"
+          style={{ background: hero.regionColor }}
+        >
+          <Check size={13} color="#080A0C" strokeWidth={3} aria-hidden="true" />
+        </span>
       )}
 
-      {selected && (
-        <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 1, background: `linear-gradient(90deg, transparent, ${hero.regionColor}60, transparent)`, borderRadius: "16px 16px 0 0" }} />
-      )}
-
-      <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 14 }}>
-        <div style={{ width: 44, height: 44, borderRadius: 11, display: "flex", alignItems: "center", justifyContent: "center", background: `${hero.regionColor}15`, border: `1px solid ${hero.regionColor}25`, flexShrink: 0 }}>
-          <Icon size={20} color={hero.regionColor} strokeWidth={1.75} />
+      <div className="mb-3.5 flex items-center gap-3 pr-7">
+        <div
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border bg-[#080A0C]"
+          style={{ borderColor: `${hero.regionColor}55` }}
+        >
+          <Icon size={20} color={hero.regionColor} strokeWidth={1.75} aria-hidden="true" />
         </div>
         <div>
-          <div style={{ fontSize: 15, fontWeight: 700, color: "#F1F5F9", fontFamily: "var(--font-geist-mono)", marginBottom: 2 }}>{hero.name}</div>
-          <div style={{ fontSize: 11, color: hero.regionColor }}>{hero.tagline}</div>
+          <h2 className="font-mono text-base font-bold text-[#F3F4F6]">{hero.name}</h2>
+          <p className="text-xs font-medium" style={{ color: hero.regionColor }}>
+            {hero.tagline}
+          </p>
         </div>
       </div>
 
-      <div style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "4px 10px", borderRadius: 6, background: `${hero.regionColor}10`, border: `1px solid ${hero.regionColor}20`, marginBottom: 12, alignSelf: "flex-start" }}>
-        <MapPin size={9} color={hero.regionColor} />
-        <span style={{ fontSize: 10, color: hero.regionColor, fontFamily: "var(--font-geist-mono)", letterSpacing: "0.06em" }}>{hero.startRegion}</span>
+      <div
+        className="mb-3 inline-flex items-center gap-1.5 self-start rounded-md border bg-[#080A0C] px-2.5 py-1"
+        style={{ borderColor: `${hero.regionColor}44` }}
+      >
+        <MapPin size={11} color={hero.regionColor} aria-hidden="true" />
+        <span className="font-mono text-xs font-medium" style={{ color: hero.regionColor }}>
+          {hero.startRegion}
+        </span>
       </div>
 
-      <p style={{ fontSize: 12, color: "#475569", lineHeight: 1.7, marginBottom: 16, flex: 1 }}>{hero.desc}</p>
-      <div style={{ marginBottom: 18 }}>
-        <div style={{ fontSize: 9, color: "#1E2D42", fontFamily: "var(--font-geist-mono)", letterSpacing: "0.14em", marginBottom: 8 }}>SKILL</div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-          {hero.skills.map(({ label, Icon: SkillIcon, color }) => (
-            <div key={label} style={{
-              display: "flex", alignItems: "center", gap: 5,
-              padding: "5px 10px", borderRadius: 7,
-              background: `${color}10`,
-              border: `1px solid ${color}25`,
-            }}>
-              <SkillIcon size={11} color={color} strokeWidth={1.75} />
-              <span style={{ fontSize: 10, color, fontFamily: "var(--font-inter)", fontWeight: 500 }}>{label}</span>
-            </div>
+      <p className="mb-4 flex-1 text-xs leading-relaxed text-[#C4CCD6]">{hero.desc}</p>
+
+      <div className="mb-5">
+        <div className="mb-2 font-mono text-xs font-semibold text-[#8E99A8]">SKILL UTAMA</div>
+        <div className="flex flex-wrap gap-1.5">
+          {hero.skills.map(({ label, Icon: SkillIcon }) => (
+            <span
+              key={label}
+              className="inline-flex items-center gap-1.5 rounded-md border border-[#262D37] bg-[#080A0C] px-2.5 py-1 text-xs font-medium text-[#C4CCD6]"
+            >
+              <SkillIcon size={12} color={hero.regionColor} strokeWidth={1.75} aria-hidden="true" />
+              <span>{label}</span>
+            </span>
           ))}
         </div>
       </div>
 
-      <div style={{ display: "flex", alignItems: "flex-start", gap: 16, marginTop: "auto" }}>
-
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, flexShrink: 0 }}>
-          <div style={{ fontSize: 9, color: "#1E2D42", fontFamily: "var(--font-geist-mono)", letterSpacing: "0.12em", alignSelf: "flex-start" }}>RADAR</div>
+      <div className="mt-auto flex flex-col gap-4 border-t border-[#262D37] pt-4 sm:flex-row sm:items-start">
+        <div className="flex shrink-0 flex-col items-center gap-1">
+          <div className="self-start font-mono text-xs font-semibold text-[#8E99A8]">RADAR</div>
           <PentagonChart data={hero.radar} color={hero.regionColor} />
         </div>
 
-        <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 9, color: "#1E2D42", fontFamily: "var(--font-geist-mono)", letterSpacing: "0.12em", marginBottom: 12 }}>KESULITAN</div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <div className="flex-1">
+          <div className="mb-2.5 font-mono text-xs font-semibold text-[#8E99A8]">TINGKAT KESULITAN</div>
+          <div className="flex flex-col gap-2">
             {hero.difficulty.map(d => (
               <DifficultyRow key={d.label} label={d.label} level={d.level} max={d.max} color={hero.regionColor} />
             ))}
           </div>
 
-          <div style={{ marginTop: 14, padding: "6px 10px", borderRadius: 7, background: `${hero.regionColor}08`, border: `1px solid ${hero.regionColor}18`, display: "inline-flex", alignItems: "center", gap: 6 }}>
-            <div style={{ width: 5, height: 5, borderRadius: "50%", background: hero.regionColor, boxShadow: `0 0 5px ${hero.regionColor}` }} />
-            <span style={{ fontSize: 10, color: hero.regionColor, fontFamily: "var(--font-geist-mono)", letterSpacing: "0.06em" }}>
-              {hero.difficulty.reduce((s, d) => s + d.level, 0) >= 12
-                ? "EXPERT"
-                : hero.difficulty.reduce((s, d) => s + d.level, 0) >= 8
-                ? "MENENGAH"
-                : "PEMULA FRIENDLY"}
-            </span>
+          <div
+            className="mt-3.5 inline-flex items-center rounded-md border bg-[#080A0C] px-2.5 py-1 font-mono text-xs font-semibold"
+            style={{ borderColor: `${hero.regionColor}55`, color: hero.regionColor }}
+          >
+            {diffLabel}
           </div>
         </div>
       </div>
-    </div>
-  );
+    </button>
+  )
 }
 
 function ComparisonTable({ selected }: { selected: HeroClassId | null }) {
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 0, borderRadius: 12, overflow: "hidden", border: "1px solid rgba(30,41,59,0.4)" }}>
-      {HEROES.map((hero, hi) => (
-        <div key={hero.id} style={{
-          padding: "14px 16px",
-          background: selected === hero.id ? `${hero.regionColor}08` : "rgba(4,9,20,0.5)",
-          borderRight: hi < 2 ? "1px solid rgba(30,41,59,0.3)" : "none",
-          transition: "background 0.2s",
-        }}>
-          <div style={{ fontSize: 11, fontWeight: 700, color: hero.regionColor, fontFamily: "var(--font-geist-mono)", marginBottom: 10 }}>{hero.name}</div>
-          {[
-            { label: "REGION",   value: hero.startRegion },
-            { label: "FOKUS",    value: hero.focus       },
-          ].map(row => (
-            <div key={row.label} style={{ marginBottom: 6 }}>
-              <div style={{ fontSize: 9, color: "#1E2D42", fontFamily: "var(--font-geist-mono)", letterSpacing: "0.1em", marginBottom: 2 }}>{row.label}</div>
-              <div style={{ fontSize: 10, color: "#3D5068" }}>{row.value}</div>
+    <div className="grid grid-cols-1 overflow-hidden rounded-xl border border-[#262D37] bg-[#12161B] md:grid-cols-3">
+      {HEROES.map((hero, index) => (
+        <div
+          key={hero.id}
+          className={`p-4 transition-colors ${
+            index < HEROES.length - 1 ? 'border-b border-[#262D37] md:border-b-0 md:border-r' : ''
+          }`}
+          style={{ background: selected === hero.id ? '#191F26' : '#12161B' }}
+        >
+          <div className="mb-2.5 font-mono text-xs font-bold" style={{ color: hero.regionColor }}>
+            {hero.name}
+          </div>
+          <div className="flex flex-col gap-2">
+            <div>
+              <div className="font-mono text-xs text-[#8E99A8]">REGION</div>
+              <div className="text-xs font-medium text-[#C4CCD6]">{hero.startRegion}</div>
             </div>
-          ))}
+            <div>
+              <div className="font-mono text-xs text-[#8E99A8]">FOKUS</div>
+              <div className="text-xs font-medium text-[#C4CCD6]">{hero.focus}</div>
+            </div>
+          </div>
         </div>
       ))}
     </div>
-  );
+  )
 }
 
 export default function OnboardingPage() {
-  const router = useRouter();
+  const router = useRouter()
 
-  const [showPrologue, setShowPrologue] = useState(true);
-  const [selected,     setSelected]     = useState<HeroClassId | null>(null);
-  const [loading,      setLoading]      = useState(false);
-  const [error,        setError]        = useState("");
-  const [mounted,      setMounted]      = useState(false);
+  const [showPrologue, setShowPrologue] = useState(true)
+  const [selected, setSelected] = useState<HeroClassId | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
 
   const handleDone = useCallback(() => {
-    setShowPrologue(false);
-    setTimeout(() => setMounted(true), 80);
-  }, []);
+    setShowPrologue(false)
+  }, [])
 
   const handleConfirm = async () => {
-    if (!selected) return;
-    setLoading(true); setError("");
-    try {
-      const res  = await fetch("/api/profile/hero-class", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ hero_class: selected }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) { setError(data.error ?? "Gagal menyimpan. Coba lagi."); return; }
-      router.push("/adventure");
-    } catch { setError("Koneksi gagal. Periksa internet kamu."); }
-    finally   { setLoading(false); }
-  };
+    if (!selected) return
+    setLoading(true)
+    setError('')
 
-  const selectedHero = HEROES.find(h => h.id === selected);
+    try {
+      const res = await fetch('/api/profile/hero-class', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ hero_class: selected }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data.success) {
+        setError(data.error ?? 'Gagal menyimpan. Coba lagi.')
+        return
+      }
+      router.push('/adventure')
+    } catch {
+      setError('Koneksi gagal. Periksa internet kamu.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const selectedHero = HEROES.find(h => h.id === selected)
+
+  if (showPrologue) {
+    return <Prologue onDone={handleDone} />
+  }
 
   return (
-    <>
-      {showPrologue && <Prologue onDone={handleDone} />}
+    <main className="min-h-screen bg-[#0B0D10] px-4 py-10 text-[#F3F4F6] sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-6xl">
+        <header className="mb-10 text-center">
+          <p className="mb-2 font-mono text-xs font-semibold uppercase tracking-wider text-[#2DD4BF]">
+            Onboarding SIRA
+          </p>
+          <h1 className="font-mono text-2xl font-bold text-[#F3F4F6] sm:text-4xl">
+            Pilih Jalanmu, Pahlawan
+          </h1>
+          <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-[#C4CCD6]">
+            Setiap hero memiliki jalur belajar awal yang unik. Kamu bisa mengeksplorasi semua region nantinya, tetapi petualangan dimulai dari satu titik.
+          </p>
+        </header>
 
-      {!showPrologue && (
-        <div style={{ minHeight: "100vh", background: "linear-gradient(160deg, #05090F 0%, #080E1C 50%, #060B17 100%)", position: "relative", overflow: "hidden" }}>
-          <div style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
-            <div style={{ position: "absolute", width: 800, height: 800, top: "-20%", left: "-10%", background: "radial-gradient(circle, rgba(34,211,238,0.03) 0%, transparent 65%)", filter: "blur(60px)" }} />
-            <div style={{ position: "absolute", width: 700, height: 700, bottom: "-15%", right: "-10%", background: "radial-gradient(circle, rgba(167,139,250,0.03) 0%, transparent 65%)", filter: "blur(60px)" }} />
-            <svg style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0.025 }}>
-              <defs><pattern id="dot" width="40" height="40" patternUnits="userSpaceOnUse"><circle cx="20" cy="20" r="0.8" fill="#94A3B8" /></pattern></defs>
-              <rect width="100%" height="100%" fill="url(#dot)" />
-            </svg>
-          </div>
+        <section aria-label="Pilihan Hero Class" className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-3">
+          {HEROES.map(hero => (
+            <HeroCard
+              key={hero.id}
+              hero={hero}
+              selected={selected === hero.id}
+              onSelect={() => setSelected(hero.id)}
+            />
+          ))}
+        </section>
 
-          <div style={{
-            position: "relative", zIndex: 1,
-            maxWidth: 1080, margin: "0 auto",
-            padding: "52px 32px 64px",
-            opacity: mounted ? 1 : 0,
-            transform: mounted ? "none" : "translateY(16px)",
-            transition: "opacity 0.5s ease, transform 0.5s ease",
-          }}>
-            <div style={{ textAlign: "center", marginBottom: 48 }}>
-              <div style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "5px 14px", borderRadius: 99, background: "rgba(34,211,238,0.05)", border: "1px solid rgba(34,211,238,0.12)", marginBottom: 20 }}>
-                <div style={{ width: 5, height: 5, borderRadius: "50%", background: "#22D3EE" }} />
-                <span style={{ fontSize: 10, color: "#22D3EE", fontFamily: "var(--font-geist-mono)", letterSpacing: "0.14em" }}>LANGKAH 1 DARI 1 — PILIH HERO CLASS</span>
-              </div>
-              <h1 style={{ fontSize: 36, fontWeight: 800, color: "#F1F5F9", fontFamily: "var(--font-geist-mono)", marginBottom: 12, lineHeight: 1.15 }}>
-                Pilih Jalanmu,{" "}
-                <span style={{ background: "linear-gradient(135deg, #22D3EE 30%, #A78BFA 100%)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>
-                  Pahlawan
-                </span>
-              </h1>
-              <p style={{ fontSize: 14, color: "#3D5068", maxWidth: 500, margin: "0 auto", lineHeight: 1.7 }}>
-                Setiap hero memiliki jalur belajar yang unik. Kamu bisa mengeksplorasi semua region nantinya, tapi petualangan dimulai dari satu titik.
-              </p>
+        <section aria-label="Perbandingan singkat hero class" className="mb-8">
+          <h2 className="mb-2.5 text-center font-mono text-xs font-semibold text-[#8E99A8]">
+            PERBANDINGAN SINGKAT
+          </h2>
+          <ComparisonTable selected={selected} />
+        </section>
+
+        <div className="flex flex-col items-center gap-3">
+          {error && (
+            <div
+              role="alert"
+              className="flex items-center gap-2 rounded-lg border border-[#4C2126] bg-[#1B1113] px-4 py-2.5 text-xs text-[#F87171]"
+            >
+              <AlertCircle size={15} className="shrink-0" aria-hidden="true" />
+              <span>{error}</span>
             </div>
+          )}
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 16, marginBottom: 24, alignItems: "stretch" }}>
-              {HEROES.map(hero => (
-                <HeroCard
-                  key={hero.id}
-                  hero={hero}
-                  selected={selected === hero.id}
-                  onSelect={() => setSelected(hero.id)}
-                />
-              ))}
-            </div>
+          <button
+            type="button"
+            onClick={handleConfirm}
+            disabled={!selected || loading}
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-7 py-3 font-mono text-sm font-bold transition-colors disabled:cursor-not-allowed"
+            style={{
+              background: !selected || loading ? '#191F26' : selectedHero?.regionColor ?? '#2DD4BF',
+              color: !selected || loading ? '#8E99A8' : '#080A0C',
+              border: !selected || loading ? '1px solid #262D37' : '1px solid transparent',
+            }}
+          >
+            {loading ? (
+              <>
+                <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                <span>Menyimpan pilihan...</span>
+              </>
+            ) : selectedHero ? (
+              <>
+                <span>Mulai sebagai {selectedHero.name}</span>
+                <ArrowRight size={16} strokeWidth={2.25} aria-hidden="true" />
+              </>
+            ) : (
+              <>
+                <span>Pilih Hero Class terlebih dahulu</span>
+                <ChevronRight size={16} aria-hidden="true" />
+              </>
+            )}
+          </button>
 
-            <div style={{ marginBottom: 32 }}>
-              <div style={{ fontSize: 9, color: "#1A2535", fontFamily: "var(--font-geist-mono)", letterSpacing: "0.14em", marginBottom: 10, textAlign: "center" }}>PERBANDINGAN SINGKAT</div>
-              <ComparisonTable selected={selected} />
-            </div>
-
-            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>
-              {error && (
-                <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 16px", borderRadius: 10, background: "rgba(248,113,113,0.05)", border: "1px solid rgba(248,113,113,0.18)", color: "#F87171", fontSize: 12 }}>
-                  <AlertCircle size={14} style={{ flexShrink: 0 }} /> {error}
-                </div>
-              )}
-              <button
-                onClick={handleConfirm}
-                disabled={!selected || loading}
-                style={{
-                  display: "flex", alignItems: "center", gap: 10,
-                  padding: "13px 32px", borderRadius: 12,
-                  fontSize: 13, fontWeight: 700, letterSpacing: "0.06em",
-                  fontFamily: "var(--font-geist-mono)", border: "none",
-                  cursor: !selected || loading ? "not-allowed" : "pointer",
-                  background: !selected
-                    ? "rgba(20,30,48,0.5)"
-                    : loading
-                    ? "rgba(20,30,48,0.6)"
-                    : selectedHero
-                    ? `linear-gradient(135deg, ${selectedHero.regionColor}, ${selectedHero.regionColor}BB)`
-                    : "linear-gradient(135deg, #22D3EE, #A78BFA)",
-                  color: !selected ? "#2A3A50" : "#020810",
-                  boxShadow: selected && !loading && selectedHero
-                    ? `0 4px 24px ${selectedHero.regionColor}25`
-                    : "none",
-                  transition: "all 0.25s cubic-bezier(.16,1,.3,1)",
-                }}
-              >
-                {loading
-                  ? <><Loader2 size={15} style={{ animation: "spin 1s linear infinite" }} /> Menyimpan pilihan...</>
-                  : selected && selectedHero
-                  ? <>Mulai sebagai {selectedHero.name} <ArrowRight size={15} strokeWidth={2.5} /></>
-                  : <>Pilih Hero Class terlebih dahulu <ChevronRight size={15} /></>
-                }
-              </button>
-              {selected && selectedHero && (
-                <p style={{ fontSize: 11, color: "#1E2D42", textAlign: "center" }}>
-                  Perjalanan dimulai di{" "}
-                  <span style={{ color: selectedHero.regionColor }}>{selectedHero.startRegion}</span>.{" "}
-                  Region lain terbuka setelah Level 5.
-                </p>
-              )}
-            </div>
-          </div>
+          {selectedHero && (
+            <p className="text-center text-xs text-[#C4CCD6]">
+              Perjalanan dimulai di{' '}
+              <span className="font-semibold" style={{ color: selectedHero.regionColor }}>
+                {selectedHero.startRegion}
+              </span>
+              . Region lain terbuka setelah Level 5.
+            </p>
+          )}
         </div>
-      )}
-
-      <style jsx>{`
-        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-      `}</style>
-    </>
-  );
+      </div>
+    </main>
+  )
 }

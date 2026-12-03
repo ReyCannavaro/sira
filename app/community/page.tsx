@@ -1,495 +1,889 @@
 'use client'
 
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Shield, GraduationCap, Key, Users, Plus, Crown, Hash, Zap, Lock } from 'lucide-react'
+import {
+  Shield, GraduationCap, Key, Users, Plus, Crown,
+  Hash, Zap, Lock, X, Copy, Check, AlertCircle, RefreshCw,
+} from 'lucide-react'
 import Navbar from '@/components/navigation/Navbar'
 import { createSupabaseBrowserClient } from '@/lib/supabase/browser'
 import { formatExp } from '@/lib/utils/format'
 
-/* ─── Types ── */
-interface Community { id: string; name: string; description: string | null; type: 'squad' | 'school'; invite_code: string; is_public: boolean; focus_topic: string | null; member_count: number; weekly_exp_total: number; squad_war_rank: number | null; created_at: string; owner_id: string }
-interface Membership { role: string; joined_at: string; weekly_exp_contribution: number; community: Community }
-interface Profile { username: string; display_name: string; avatar_url: string | null }
-interface Stats { current_level: number; total_exp: number }
+interface Community {
+  id: string
+  name: string
+  description: string | null
+  type: 'squad' | 'school'
+  invite_code: string
+  is_public: boolean
+  focus_topic: string | null
+  member_count: number
+  weekly_exp_total: number
+  squad_war_rank: number | null
+  created_at: string
+  owner_id: string
+}
 
-/* ─── Config ── */
-const TYPE_COLOR = { squad: '#22D3EE', school: '#F59E0B' }
-const TYPE_LABEL = { squad: 'Squad', school: 'Sekolah' }
+interface Membership {
+  role: string
+  joined_at: string
+  weekly_exp_contribution: number
+  community: Community
+}
 
-/* ─── Shared UI ── */
-function Badge({ children, color = '#22D3EE', sm }: { children: React.ReactNode; color?: string; sm?: boolean }) {
+interface Profile {
+  username: string
+  display_name: string
+  avatar_url: string | null
+}
+
+interface Stats {
+  current_level: number
+  total_exp: number
+}
+
+const TYPE_COLOR = {
+  squad: '#2DD4BF',
+  school: '#F59E0B',
+} as const
+
+const TYPE_LABEL = {
+  squad: 'Squad',
+  school: 'Sekolah',
+} as const
+
+function BadgeChip({
+  children,
+  color,
+}: {
+  children: React.ReactNode
+  color?: string
+}) {
   return (
-    <span style={{
-      display: 'inline-flex', alignItems: 'center', gap: 4,
-      padding: sm ? '1px 7px' : '2px 10px', borderRadius: 99,
-      border: `1px solid ${color}44`, background: `${color}15`, color,
-      fontSize: sm ? 10 : 11, fontFamily: 'var(--font-geist-mono)', fontWeight: 700,
-    }}>
+    <span
+      className="inline-flex items-center gap-1 rounded-md border bg-[#080A0C] px-2 py-0.5 font-mono text-xs font-semibold"
+      style={{
+        borderColor: color ? `${color}44` : '#262D37',
+        color: color ?? '#C4CCD6',
+      }}
+    >
       {children}
     </span>
   )
 }
 
-function ActionBtn({ children, onClick, color = '#22D3EE', disabled, variant = 'outline' }: {
-  children: React.ReactNode; onClick: () => void;
-  color?: string; disabled?: boolean; variant?: 'outline' | 'solid' | 'ghost'
+function CommunityCard({
+  membership,
+  onSelect,
+}: {
+  membership: Membership
+  onSelect: (trigger: HTMLButtonElement) => void
 }) {
-  const [hov, setHov] = useState(false)
-  const base: React.CSSProperties = {
-    display: 'inline-flex', alignItems: 'center', gap: 7,
-    padding: '8px 16px', borderRadius: 9, cursor: disabled ? 'not-allowed' : 'pointer',
-    fontSize: 12, fontFamily: 'var(--font-geist-mono)', fontWeight: 700,
-    transition: 'all .18s', opacity: disabled ? 0.45 : 1,
-    border: 'none',
-  }
-  const styles: Record<string, React.CSSProperties> = {
-    solid:   { ...base, background: hov && !disabled ? `${color}ee` : color, color: '#0D1526' },
-    outline: { ...base, background: hov && !disabled ? `${color}15` : `${color}0a`, border: `1px solid ${color}44`, color },
-    ghost:   { ...base, background: hov && !disabled ? '#1A2535' : 'transparent', border: '1px solid #1A2535', color: '#64748B' },
-  }
+  const { community: c, role } = membership
+  const col = TYPE_COLOR[c.type]
+  const isLeader = role === 'leader'
+
   return (
-    <button onClick={disabled ? undefined : onClick} style={styles[variant]}
-      onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}>
-      {children}
+    <button
+      type="button"
+      onClick={e => onSelect(e.currentTarget)}
+      className="flex h-full w-full flex-col rounded-xl border border-[#262D37] bg-[#12161B] p-5 text-left transition-colors hover:border-[#5E6B7D] hover:bg-[#191F26]"
+    >
+      <div className="mb-3 flex w-full items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="mb-2 flex items-center gap-2">
+            <div
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border bg-[#080A0C]"
+              style={{ borderColor: `${col}44` }}
+            >
+              {c.type === 'squad' ? (
+                <Shield size={15} color={col} strokeWidth={1.75} aria-hidden="true" />
+              ) : (
+                <GraduationCap size={15} color={col} strokeWidth={1.75} aria-hidden="true" />
+              )}
+            </div>
+            <span className="truncate font-mono text-sm font-bold text-[#F3F4F6]">
+              {c.name}
+            </span>
+            {isLeader && (
+              <span
+                title="Leader"
+                aria-label="Leader"
+                className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border border-[#F59E0B]/40 bg-[#080A0C]"
+              >
+                <Crown size={11} color="#F59E0B" strokeWidth={1.75} aria-hidden="true" />
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            <BadgeChip color={col}>{TYPE_LABEL[c.type]}</BadgeChip>
+            <BadgeChip>
+              <Users size={11} strokeWidth={2} aria-hidden="true" />
+              <span>{c.member_count}</span>
+            </BadgeChip>
+            {c.squad_war_rank && (
+              <BadgeChip color="#A78BFA">
+                <Hash size={11} strokeWidth={2} aria-hidden="true" />
+                <span>{c.squad_war_rank} War</span>
+              </BadgeChip>
+            )}
+          </div>
+        </div>
+
+        <div className="shrink-0 text-right">
+          <div className="flex items-center justify-end gap-1">
+            <Zap size={12} color={col} strokeWidth={2} aria-hidden="true" />
+            <span className="font-mono text-base font-bold" style={{ color: col }}>
+              {formatExp(c.weekly_exp_total)}
+            </span>
+          </div>
+          <div className="text-xs text-[#8E99A8]">EXP minggu ini</div>
+        </div>
+      </div>
+
+      {c.description && (
+        <p className="mb-3 line-clamp-2 text-xs leading-relaxed text-[#C4CCD6]">
+          {c.description}
+        </p>
+      )}
+
+      {c.focus_topic && (
+        <div className="mt-auto inline-flex items-center gap-1 self-start rounded-md border border-[#262D37] bg-[#080A0C] px-2.5 py-1 font-mono text-xs text-[#8E99A8]">
+          <Hash size={11} color={col} strokeWidth={2} aria-hidden="true" />
+          <span>{c.focus_topic}</span>
+        </div>
+      )}
     </button>
   )
 }
 
-/* ─── Community Card ── */
-function CommunityCard({ membership, onClick }: { membership: Membership; onClick: () => void }) {
-  const { community: c, role } = membership
-  const col    = TYPE_COLOR[c.type]
-  const isLeader = role === 'leader'
-  const [hov, setHov] = useState(false)
-
-  return (
-    <div onClick={onClick}
-      onMouseEnter={() => setHov(true)}
-      onMouseLeave={() => setHov(false)}
-      style={{
-        background: hov ? '#111D35' : '#0D1A2E',
-        border: `1px solid ${hov ? col + '44' : col + '1a'}`,
-        borderLeft: `3px solid ${col}`,
-        borderRadius: 14, padding: '18px 20px', cursor: 'pointer',
-        transition: 'all .18s',
-        boxShadow: hov ? `0 4px 24px ${col}12` : 'none',
-      }}>
-
-      {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-            {/* Type icon */}
-            <div style={{
-              width: 30, height: 30, borderRadius: 8, flexShrink: 0,
-              background: `${col}15`, border: `1px solid ${col}33`,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-            }}>
-              {c.type === 'squad'
-                ? <Shield size={14} color={col} strokeWidth={1.75} />
-                : <GraduationCap size={14} color={col} strokeWidth={1.75} />
-              }
-            </div>
-            <span style={{ fontFamily: 'var(--font-geist-mono)', fontSize: 14, fontWeight: 700, color: '#F1F5F9' }}>
-              {c.name}
-            </span>
-            {isLeader && (
-              <div title="Leader" style={{
-                width: 20, height: 20, borderRadius: 6, flexShrink: 0,
-                background: '#F59E0B18', border: '1px solid #F59E0B33',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-              }}>
-                <Crown size={11} color="#F59E0B" strokeWidth={1.75} />
-              </div>
-            )}
-          </div>
-
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            <Badge color={col} sm>{TYPE_LABEL[c.type]}</Badge>
-            <Badge color="#475569" sm>
-              <Users size={9} strokeWidth={2} /> {c.member_count}
-            </Badge>
-            {c.squad_war_rank && (
-              <Badge color="#A78BFA" sm>
-                <Hash size={9} strokeWidth={2} /> {c.squad_war_rank} War
-              </Badge>
-            )}
-          </div>
-        </div>
-
-        {/* EXP */}
-        <div style={{ textAlign: 'right', flexShrink: 0, paddingLeft: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4, justifyContent: 'flex-end', marginBottom: 2 }}>
-            <Zap size={11} color={col} strokeWidth={2} />
-            <span style={{ fontFamily: 'var(--font-geist-mono)', fontSize: 16, fontWeight: 800, color: col }}>
-              {formatExp(c.weekly_exp_total)}
-            </span>
-          </div>
-          <div style={{ fontSize: 10, color: '#334155' }}>EXP minggu ini</div>
-        </div>
-      </div>
-
-      {/* Body */}
-      {c.description && (
-        <p style={{ fontSize: 12, color: '#475569', lineHeight: 1.6, marginBottom: c.focus_topic ? 8 : 0 }}>
-          {c.description}
-        </p>
-      )}
-      {c.focus_topic && (
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5,
-          padding: '3px 8px', borderRadius: 6,
-          background: `${col}0a`, border: `1px solid ${col}22`,
-        }}>
-          <Hash size={9} color={col} strokeWidth={2} />
-          <span style={{ fontSize: 10, color: col, fontFamily: 'var(--font-geist-mono)' }}>{c.focus_topic}</span>
-        </div>
-      )}
-    </div>
-  )
-}
-
-/* ─── Empty State ── */
-function EmptyState({ type, userLevel, onJoin, onCreate }: {
-  type: 'squad' | 'school'; userLevel: number;
-  onJoin: () => void; onCreate: () => void;
+function EmptyState({
+  type,
+  userLevel,
+  onJoin,
+  onCreate,
+}: {
+  type: 'squad' | 'school'
+  userLevel: number
+  onJoin: () => void
+  onCreate: () => void
 }) {
-  const col       = TYPE_COLOR[type]
-  const minLevel  = type === 'squad' ? 15 : 25
+  const col = TYPE_COLOR[type]
+  const minLevel = type === 'squad' ? 15 : 25
   const canCreate = userLevel >= minLevel
 
   return (
-    <div style={{
-      textAlign: 'center', padding: '56px 24px',
-      background: '#0D1A2E', borderRadius: 18,
-      border: '1px solid #1A2535',
-    }}>
-      <div style={{
-        width: 64, height: 64, borderRadius: 16, margin: '0 auto 18px',
-        background: `${col}0e`, border: `1px solid ${col}22`,
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-      }}>
-        {type === 'squad'
-          ? <Shield size={28} color={col} strokeWidth={1.25} />
-          : <GraduationCap size={28} color={col} strokeWidth={1.25} />
-        }
+    <div className="rounded-xl border border-[#262D37] bg-[#12161B] px-6 py-12 text-center">
+      <div
+        className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-xl border bg-[#080A0C]"
+        style={{ borderColor: `${col}44` }}
+      >
+        {type === 'squad' ? (
+          <Shield size={26} color={col} strokeWidth={1.5} aria-hidden="true" />
+        ) : (
+          <GraduationCap size={26} color={col} strokeWidth={1.5} aria-hidden="true" />
+        )}
       </div>
-      <p style={{ fontFamily: 'var(--font-geist-mono)', fontSize: 16, fontWeight: 700, color: '#F1F5F9', marginBottom: 6 }}>
+
+      <h2 className="font-mono text-base font-bold text-[#F3F4F6]">
         Belum ada {TYPE_LABEL[type]}
-      </p>
-      <p style={{ fontSize: 13, color: '#475569', marginBottom: 28, maxWidth: 360, margin: '0 auto 28px' }}>
+      </h2>
+      <p className="mx-auto mt-1.5 max-w-sm text-sm text-[#C4CCD6]">
         {type === 'squad'
           ? 'Bergabung atau buat Squad untuk mulai kompetisi mingguan bersama teman.'
-          : 'Bergabung atau buat komunitas Sekolah untuk belajar lebih terstruktur.'
-        }
+          : 'Bergabung atau buat komunitas Sekolah untuk belajar lebih terstruktur.'}
       </p>
-      <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
-        <ActionBtn onClick={onJoin} color="#22D3EE" variant="outline">
-          <Key size={13} strokeWidth={2} /> Pakai Kode Undangan
-        </ActionBtn>
+
+      <div className="mt-6 flex flex-wrap justify-center gap-2.5">
+        <button
+          type="button"
+          onClick={onJoin}
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#5E6B7D] bg-[#080A0C] px-4 font-mono text-xs font-semibold text-[#C4CCD6] transition-colors hover:border-[#2DD4BF] hover:bg-[#191F26] hover:text-[#F3F4F6]"
+        >
+          <Key size={14} aria-hidden="true" />
+          <span>Pakai Kode Undangan</span>
+        </button>
+
         {canCreate ? (
-          <ActionBtn onClick={onCreate} color={col} variant="solid">
-            <Plus size={13} strokeWidth={2} /> Buat {TYPE_LABEL[type]}
-          </ActionBtn>
+          <button
+            type="button"
+            onClick={onCreate}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg px-4 font-mono text-xs font-bold text-[#080A0C] transition-colors"
+            style={{ background: col }}
+          >
+            <Plus size={14} strokeWidth={2.5} aria-hidden="true" />
+            <span>Buat {TYPE_LABEL[type]}</span>
+          </button>
         ) : (
-          <ActionBtn onClick={() => {}} color="#334155" variant="ghost" disabled>
-            <Lock size={12} strokeWidth={2} /> Buat {TYPE_LABEL[type]} · Level {minLevel}
-          </ActionBtn>
+          <button
+            type="button"
+            disabled
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#262D37] bg-[#191F26] px-4 font-mono text-xs font-semibold text-[#8E99A8] disabled:cursor-not-allowed"
+          >
+            <Lock size={13} aria-hidden="true" />
+            <span>
+              Buat {TYPE_LABEL[type]} (Perlu Level {minLevel})
+            </span>
+          </button>
         )}
       </div>
     </div>
   )
 }
 
-/* ─── Create Modal ── */
-function CreateModal({ type, userLevel, onClose, onCreated }: {
-  type: 'squad' | 'school'; userLevel: number;
-  onClose: () => void; onCreated: () => void;
+function CreateModal({
+  type,
+  userLevel,
+  onClose,
+  onCreated,
+}: {
+  type: 'squad' | 'school'
+  userLevel: number
+  onClose: () => void
+  onCreated: () => void
 }) {
-  const col      = TYPE_COLOR[type]
+  const col = TYPE_COLOR[type]
   const minLevel = type === 'school' ? 25 : 15
-  const [name, setName]       = useState('')
-  const [desc, setDesc]       = useState('')
-  const [topic, setTopic]     = useState('')
-  const [pub, setPub]         = useState(type === 'squad')
-  const [loading, setLoading] = useState(false)
-  const [error, setError]     = useState('')
+  const titleId = useId()
+  const nameId = useId()
+  const descId = useId()
+  const topicId = useId()
+  const inputRef = useRef<HTMLInputElement>(null)
 
-  const handleCreate = async () => {
-    if (!name.trim()) return setError('Nama komunitas wajib diisi')
-    setLoading(true); setError('')
+  const [name, setName] = useState('')
+  const [desc, setDesc] = useState('')
+  const [topic, setTopic] = useState('')
+  const [pub, setPub] = useState(type === 'squad')
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    inputRef.current?.focus()
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!name.trim()) {
+      setError('Nama komunitas wajib diisi.')
+      return
+    }
+    setLoading(true)
+    setError('')
+
     try {
-      const res  = await fetch('/api/communities', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: name.trim(), description: desc.trim() || undefined, type, is_public: pub, focus_topic: topic.trim() || undefined }),
+      const res = await fetch('/api/communities', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: name.trim(),
+          description: desc.trim() || undefined,
+          type,
+          is_public: pub,
+          focus_topic: topic.trim() || undefined,
+        }),
       })
       const data = await res.json()
-      if (!res.ok || !data.success) { setError(data.error ?? 'Gagal membuat komunitas'); return }
+      if (!res.ok || !data.success) {
+        setError(data.error ?? 'Gagal membuat komunitas.')
+        return
+      }
       onCreated()
-    } catch { setError('Koneksi gagal') } finally { setLoading(false) }
+    } catch {
+      setError('Koneksi gagal. Periksa jaringan kamu.')
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(6px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}
-      onClick={e => e.target === e.currentTarget && onClose()}>
-      <div style={{ background: '#0F1A2E', border: `1px solid ${col}33`, borderRadius: 20, width: '100%', maxWidth: 480, overflow: 'hidden', animation: 'scale-in .2s ease' }}>
-        {/* Top bar */}
-        <div style={{ height: 3, background: `linear-gradient(90deg, ${col}, ${col}55)` }} />
-        <div style={{ padding: '24px 26px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
-            <div style={{ width: 34, height: 34, borderRadius: 9, background: `${col}15`, border: `1px solid ${col}33`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              {type === 'squad' ? <Shield size={16} color={col} strokeWidth={1.75} /> : <GraduationCap size={16} color={col} strokeWidth={1.75} />}
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      onClick={e => e.target === e.currentTarget && onClose()}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+    >
+      <div className="w-full max-w-[480px] rounded-xl border border-[#262D37] bg-[#12161B] p-6">
+        <div className="mb-4 flex items-start justify-between gap-3 border-b border-[#262D37] pb-4">
+          <div className="flex items-center gap-3">
+            <div
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border bg-[#080A0C]"
+              style={{ borderColor: `${col}44` }}
+            >
+              {type === 'squad' ? (
+                <Shield size={16} color={col} strokeWidth={1.75} aria-hidden="true" />
+              ) : (
+                <GraduationCap size={16} color={col} strokeWidth={1.75} aria-hidden="true" />
+              )}
             </div>
             <div>
-              <h2 style={{ fontFamily: 'var(--font-geist-mono)', fontSize: 16, fontWeight: 800, color: '#F1F5F9' }}>
+              <h2 id={titleId} className="font-mono text-base font-bold text-[#F3F4F6]">
                 Buat {TYPE_LABEL[type]}
               </h2>
-              <p style={{ fontSize: 11, color: '#334155' }}>Level {minLevel}+ diperlukan · Level kamu: {userLevel}</p>
+              <p className="text-xs text-[#8E99A8]">
+                Syarat minimal Level {minLevel} (Level kamu: {userLevel})
+              </p>
             </div>
           </div>
 
-          <div style={{ height: 1, background: '#1A2535', margin: '18px 0' }} />
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup modal"
+            className="flex h-11 w-11 items-center justify-center rounded-lg text-[#8E99A8] transition-colors hover:bg-[#191F26] hover:text-[#F3F4F6]"
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
 
-          {[
-            { label: 'NAMA *', val: name, set: setName, ph: type === 'squad' ? 'JavaScript Juggernauts' : 'SMKN 1 Coding Class', max: 60 },
-            { label: 'DESKRIPSI', val: desc, set: setDesc, ph: 'Ceritakan tentang komunitas ini...', max: 200 },
-            { label: 'TOPIK FOKUS', val: topic, set: setTopic, ph: 'React, Python, Algoritma...', max: 50 },
-          ].map(f => (
-            <div key={f.label} style={{ marginBottom: 14 }}>
-              <label style={{ fontSize: 10, color: '#334155', fontFamily: 'var(--font-geist-mono)', letterSpacing: '0.1em', display: 'block', marginBottom: 5 }}>{f.label}</label>
-              <input value={f.val} onChange={e => f.set(e.target.value)} placeholder={f.ph} maxLength={f.max}
-                style={{ width: '100%', background: '#080F1C', border: '1px solid #1A2535', borderRadius: 9, padding: '10px 13px', color: '#F1F5F9', fontSize: 13, outline: 'none', boxSizing: 'border-box', transition: 'border-color .15s' }}
-                onFocus={e => (e.target as HTMLElement).style.borderColor = col}
-                onBlur={e => (e.target as HTMLElement).style.borderColor = '#1A2535'} />
-            </div>
-          ))}
+        <form onSubmit={handleCreate} className="flex flex-col gap-4">
+          <div>
+            <label htmlFor={nameId} className="mb-1.5 block font-mono text-xs font-semibold text-[#C4CCD6]">
+              NAMA KOMUNITAS *
+            </label>
+            <input
+              ref={inputRef}
+              id={nameId}
+              value={name}
+              onChange={e => setName(e.target.value)}
+              placeholder={type === 'squad' ? 'JavaScript Juggernauts' : 'SMKN 1 Coding Class'}
+              maxLength={60}
+              className="min-h-[44px] w-full rounded-lg border border-[#5E6B7D] bg-[#080A0C] px-3.5 py-2.5 text-sm text-[#F3F4F6] placeholder:text-[#8E99A8] focus:border-[#2DD4BF] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label htmlFor={descId} className="mb-1.5 block font-mono text-xs font-semibold text-[#C4CCD6]">
+              DESKRIPSI
+            </label>
+            <input
+              id={descId}
+              value={desc}
+              onChange={e => setDesc(e.target.value)}
+              placeholder="Ceritakan tentang komunitas ini..."
+              maxLength={200}
+              className="min-h-[44px] w-full rounded-lg border border-[#5E6B7D] bg-[#080A0C] px-3.5 py-2.5 text-sm text-[#F3F4F6] placeholder:text-[#8E99A8] focus:border-[#2DD4BF] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label htmlFor={topicId} className="mb-1.5 block font-mono text-xs font-semibold text-[#C4CCD6]">
+              TOPIK FOKUS
+            </label>
+            <input
+              id={topicId}
+              value={topic}
+              onChange={e => setTopic(e.target.value)}
+              placeholder="React, Python, Algoritma..."
+              maxLength={50}
+              className="min-h-[44px] w-full rounded-lg border border-[#5E6B7D] bg-[#080A0C] px-3.5 py-2.5 text-sm text-[#F3F4F6] placeholder:text-[#8E99A8] focus:border-[#2DD4BF] focus:outline-none"
+            />
+          </div>
 
           {type === 'squad' && (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 0', marginBottom: 14 }}>
+            <div className="flex items-center justify-between gap-4 rounded-lg border border-[#262D37] bg-[#080A0C] px-3.5 py-3">
               <div>
-                <div style={{ fontSize: 13, color: '#F1F5F9', marginBottom: 2 }}>Komunitas Publik</div>
-                <div style={{ fontSize: 11, color: '#475569' }}>Siapa saja bisa bergabung tanpa kode</div>
+                <div className="text-sm font-medium text-[#F3F4F6]">Komunitas Publik</div>
+                <div className="text-xs text-[#8E99A8]">Siapa saja bisa melihat status publik komunitas</div>
               </div>
-              <div onClick={() => setPub(!pub)} style={{ width: 42, height: 22, borderRadius: 99, background: pub ? col : '#1E2D3D', cursor: 'pointer', position: 'relative', transition: 'background .2s', flexShrink: 0 }}>
-                <div style={{ position: 'absolute', top: 2, left: pub ? 22 : 2, width: 18, height: 18, borderRadius: '50%', background: '#F8FAFC', transition: 'left .18s', boxShadow: '0 1px 3px rgba(0,0,0,0.3)' }} />
-              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={pub}
+                aria-label="Komunitas Publik"
+                onClick={() => setPub(prev => !prev)}
+                className="relative h-7 w-12 shrink-0 rounded-full border transition-colors"
+                style={{
+                  background: pub ? '#2DD4BF' : '#191F26',
+                  borderColor: pub ? '#2DD4BF' : '#5E6B7D',
+                }}
+              >
+                <span
+                  className="block h-5 w-5 rounded-full bg-[#F3F4F6] transition-transform"
+                  style={{ transform: pub ? 'translateX(22px)' : 'translateX(3px)' }}
+                />
+              </button>
             </div>
           )}
 
           {error && (
-            <div style={{ padding: '9px 13px', borderRadius: 9, background: 'rgba(248,113,113,0.06)', border: '1px solid rgba(248,113,113,0.2)', color: '#F87171', fontSize: 12, marginBottom: 14 }}>
-              {error}
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-lg border border-[#4C2126] bg-[#1B1113] px-3.5 py-2.5 text-xs text-[#F87171]"
+            >
+              <AlertCircle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+              <span>{error}</span>
             </div>
           )}
 
-          <div style={{ display: 'flex', gap: 10 }}>
-            <button onClick={onClose} style={{ flex: 1, padding: '10px 0', borderRadius: 10, border: '1px solid #1A2535', background: 'none', color: '#475569', cursor: 'pointer', fontSize: 13 }}>
+          <div className="mt-1 flex gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-[44px] flex-1 rounded-lg border border-[#5E6B7D] bg-[#080A0C] text-xs font-medium text-[#C4CCD6] transition-colors hover:bg-[#191F26] hover:text-[#F3F4F6]"
+            >
               Batal
             </button>
-            <button onClick={handleCreate} disabled={loading} style={{
-              flex: 2, padding: '10px 0', borderRadius: 10, border: 'none',
-              background: loading ? '#1A2535' : col,
-              color: loading ? '#475569' : '#080F1C',
-              cursor: loading ? 'not-allowed' : 'pointer',
-              fontWeight: 700, fontSize: 13, fontFamily: 'var(--font-geist-mono)',
-            }}>
+            <button
+              type="submit"
+              disabled={loading}
+              className="min-h-[44px] flex-[2] rounded-lg font-mono text-xs font-bold text-[#080A0C] transition-colors disabled:cursor-not-allowed disabled:bg-[#191F26] disabled:text-[#8E99A8]"
+              style={{ background: loading ? undefined : col }}
+            >
               {loading ? 'Membuat...' : `Buat ${TYPE_LABEL[type]}`}
             </button>
           </div>
-        </div>
+        </form>
       </div>
     </div>
   )
 }
 
-/* ─── Join Modal ── */
 function JoinModal({ onClose, onJoined }: { onClose: () => void; onJoined: () => void }) {
-  const [code, setCode]       = useState('')
-  const [loading, setLoading] = useState(false)
-  const [error, setError]     = useState('')
+  const titleId = useId()
+  const codeId = useId()
+  const inputRef = useRef<HTMLInputElement>(null)
 
-  const handleJoin = async () => {
-    if (!code.trim()) return setError('Masukkan kode undangan')
-    setLoading(true); setError('')
+  const [code, setCode] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    inputRef.current?.focus()
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
+
+  const handleJoin = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!code.trim()) {
+      setError('Masukkan kode undangan.')
+      return
+    }
+    setLoading(true)
+    setError('')
+
     try {
-      const res  = await fetch('/api/communities/join', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+      const res = await fetch('/api/communities/join', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ invite_code: code.trim() }),
       })
       const data = await res.json()
-      if (!res.ok || !data.success) { setError(data.error ?? 'Kode tidak valid'); return }
+      if (!res.ok || !data.success) {
+        setError(data.error ?? 'Kode undangan tidak valid.')
+        return
+      }
       onJoined()
-    } catch { setError('Koneksi gagal') } finally { setLoading(false) }
+    } catch {
+      setError('Koneksi gagal. Periksa jaringan kamu.')
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(6px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}
-      onClick={e => e.target === e.currentTarget && onClose()}>
-      <div style={{ background: '#0F1A2E', border: '1px solid #22D3EE33', borderRadius: 20, width: '100%', maxWidth: 400, overflow: 'hidden', animation: 'scale-in .2s ease' }}>
-        <div style={{ height: 3, background: 'linear-gradient(90deg, #22D3EE, #22D3EE44)' }} />
-        <div style={{ padding: '24px 26px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
-            <div style={{ width: 34, height: 34, borderRadius: 9, background: '#22D3EE15', border: '1px solid #22D3EE33', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Key size={16} color="#22D3EE" strokeWidth={1.75} />
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      onClick={e => e.target === e.currentTarget && onClose()}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+    >
+      <div className="w-full max-w-[420px] rounded-xl border border-[#262D37] bg-[#12161B] p-6">
+        <div className="mb-4 flex items-start justify-between gap-3 border-b border-[#262D37] pb-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#2DD4BF]/40 bg-[#080A0C] text-[#2DD4BF]">
+              <Key size={16} strokeWidth={1.75} aria-hidden="true" />
             </div>
             <div>
-              <h2 style={{ fontFamily: 'var(--font-geist-mono)', fontSize: 16, fontWeight: 800, color: '#F1F5F9' }}>Masukkan Kode</h2>
-              <p style={{ fontSize: 11, color: '#334155' }}>Minta kode dari leader komunitas</p>
+              <h2 id={titleId} className="font-mono text-base font-bold text-[#F3F4F6]">
+                Masukkan Kode Undangan
+              </h2>
+              <p className="text-xs text-[#8E99A8]">Minta kode dari leader komunitas</p>
             </div>
           </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup modal"
+            className="flex h-11 w-11 items-center justify-center rounded-lg text-[#8E99A8] transition-colors hover:bg-[#191F26] hover:text-[#F3F4F6]"
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
 
-          <div style={{ height: 1, background: '#1A2535', margin: '18px 0' }} />
-
-          <input
-            value={code}
-            onChange={e => setCode(e.target.value.toUpperCase())}
-            onKeyDown={e => e.key === 'Enter' && handleJoin()}
-            placeholder="XXXXXXXX" maxLength={8}
-            style={{
-              width: '100%', background: '#080F1C', border: '1px solid #1A2535',
-              borderRadius: 10, padding: '14px', color: '#22D3EE',
-              fontSize: 22, fontFamily: 'var(--font-geist-mono)', fontWeight: 700,
-              outline: 'none', letterSpacing: '0.3em', textAlign: 'center', boxSizing: 'border-box',
-              transition: 'border-color .15s',
-            }}
-            onFocus={e => (e.target as HTMLElement).style.borderColor = '#22D3EE55'}
-            onBlur={e => (e.target as HTMLElement).style.borderColor = '#1A2535'}
-          />
+        <form onSubmit={handleJoin} className="flex flex-col gap-4">
+          <div>
+            <label htmlFor={codeId} className="mb-1.5 block font-mono text-xs font-semibold text-[#C4CCD6]">
+              KODE UNDANGAN
+            </label>
+            <input
+              ref={inputRef}
+              id={codeId}
+              value={code}
+              onChange={e => setCode(e.target.value.toUpperCase())}
+              placeholder="XXXXXXXX"
+              maxLength={8}
+              className="min-h-[52px] w-full rounded-lg border border-[#5E6B7D] bg-[#080A0C] px-4 py-3 text-center font-mono text-xl font-bold tracking-[0.25em] text-[#2DD4BF] placeholder:text-[#8E99A8] focus:border-[#2DD4BF] focus:outline-none"
+            />
+          </div>
 
           {error && (
-            <div style={{ padding: '9px 13px', borderRadius: 9, background: 'rgba(248,113,113,0.06)', border: '1px solid rgba(248,113,113,0.2)', color: '#F87171', fontSize: 12, marginTop: 10 }}>
-              {error}
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-lg border border-[#4C2126] bg-[#1B1113] px-3.5 py-2.5 text-xs text-[#F87171]"
+            >
+              <AlertCircle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+              <span>{error}</span>
             </div>
           )}
 
-          <div style={{ display: 'flex', gap: 10, marginTop: 18 }}>
-            <button onClick={onClose} style={{ flex: 1, padding: '10px 0', borderRadius: 10, border: '1px solid #1A2535', background: 'none', color: '#475569', cursor: 'pointer', fontSize: 13 }}>
+          <div className="flex gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-[44px] flex-1 rounded-lg border border-[#5E6B7D] bg-[#080A0C] text-xs font-medium text-[#C4CCD6] transition-colors hover:bg-[#191F26] hover:text-[#F3F4F6]"
+            >
               Batal
             </button>
-            <button onClick={handleJoin} disabled={loading} style={{
-              flex: 2, padding: '10px 0', borderRadius: 10, border: 'none',
-              background: loading ? '#1A2535' : '#22D3EE',
-              color: loading ? '#475569' : '#080F1C',
-              cursor: loading ? 'not-allowed' : 'pointer',
-              fontWeight: 700, fontSize: 13, fontFamily: 'var(--font-geist-mono)',
-            }}>
+            <button
+              type="submit"
+              disabled={loading}
+              className="min-h-[44px] flex-[2] rounded-lg bg-[#2DD4BF] font-mono text-xs font-bold text-[#080A0C] transition-colors hover:bg-[#5EEAD4] disabled:cursor-not-allowed disabled:bg-[#191F26] disabled:text-[#8E99A8]"
+            >
               {loading ? 'Bergabung...' : 'Bergabung'}
             </button>
           </div>
+        </form>
+      </div>
+    </div>
+  )
+}
+
+function DetailModal({
+  membership,
+  onClose,
+}: {
+  membership: Membership
+  onClose: () => void
+}) {
+  const { community: c, role, weekly_exp_contribution } = membership
+  const col = TYPE_COLOR[c.type]
+  const titleId = useId()
+  const closeBtnRef = useRef<HTMLButtonElement>(null)
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    closeBtnRef.current?.focus()
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
+
+  const copyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(c.invite_code)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1800)
+    } catch {
+      setCopied(false)
+    }
+  }
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      onClick={e => e.target === e.currentTarget && onClose()}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+    >
+      <div className="w-full max-w-[460px] rounded-xl border border-[#262D37] bg-[#12161B] p-6">
+        <div className="mb-4 flex items-start justify-between gap-3 border-b border-[#262D37] pb-4">
+          <div className="flex items-center gap-3">
+            <div
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border bg-[#080A0C]"
+              style={{ borderColor: `${col}44` }}
+            >
+              {c.type === 'squad' ? (
+                <Shield size={18} color={col} aria-hidden="true" />
+              ) : (
+                <GraduationCap size={18} color={col} aria-hidden="true" />
+              )}
+            </div>
+            <div>
+              <h2 id={titleId} className="font-mono text-base font-bold text-[#F3F4F6]">
+                {c.name}
+              </h2>
+              <p className="text-xs text-[#8E99A8]">
+                {TYPE_LABEL[c.type]} · Peran: {role === 'leader' ? 'Leader' : 'Anggota'}
+              </p>
+            </div>
+          </div>
+
+          <button
+            ref={closeBtnRef}
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup detail komunitas"
+            className="flex h-11 w-11 items-center justify-center rounded-lg text-[#8E99A8] transition-colors hover:bg-[#191F26] hover:text-[#F3F4F6]"
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+
+        {c.description && (
+          <p className="mb-4 text-sm leading-relaxed text-[#C4CCD6]">{c.description}</p>
+        )}
+
+        <div className="mb-4 grid grid-cols-3 gap-2.5">
+          <div className="rounded-lg border border-[#262D37] bg-[#080A0C] p-3">
+            <div className="text-xs text-[#8E99A8]">Anggota</div>
+            <div className="mt-1 font-mono text-base font-bold text-[#F3F4F6]">{c.member_count}</div>
+          </div>
+          <div className="rounded-lg border border-[#262D37] bg-[#080A0C] p-3">
+            <div className="text-xs text-[#8E99A8]">EXP Total</div>
+            <div className="mt-1 font-mono text-base font-bold" style={{ color: col }}>
+              {formatExp(c.weekly_exp_total)}
+            </div>
+          </div>
+          <div className="rounded-lg border border-[#262D37] bg-[#080A0C] p-3">
+            <div className="text-xs text-[#8E99A8]">Kontribusimu</div>
+            <div className="mt-1 font-mono text-base font-bold text-[#34D399]">
+              +{formatExp(weekly_exp_contribution)}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-[#262D37] bg-[#080A0C] px-4 py-3">
+          <div>
+            <div className="font-mono text-xs text-[#8E99A8]">KODE UNDANGAN</div>
+            <div className="mt-0.5 font-mono text-base font-bold tracking-widest text-[#F3F4F6]">
+              {c.invite_code}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={copyCode}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#5E6B7D] bg-[#12161B] px-3.5 font-mono text-xs font-semibold text-[#C4CCD6] transition-colors hover:border-[#2DD4BF] hover:bg-[#191F26] hover:text-[#F3F4F6]"
+          >
+            {copied ? (
+              <>
+                <Check size={14} color="#34D399" aria-hidden="true" />
+                <span>Tersalin</span>
+              </>
+            ) : (
+              <>
+                <Copy size={14} aria-hidden="true" />
+                <span>Salin</span>
+              </>
+            )}
+          </button>
         </div>
       </div>
     </div>
   )
 }
 
-/* ─── Main Page ── */
 export default function CommunityPage() {
   const router = useRouter()
-  const [profile,     setProfile]     = useState<Profile | null>(null)
-  const [stats,       setStats]       = useState<Stats | null>(null)
+  const lastTriggerRef = useRef<HTMLElement | null>(null)
+
+  const [profile, setProfile] = useState<Profile | null>(null)
+  const [stats, setStats] = useState<Stats | null>(null)
   const [memberships, setMemberships] = useState<Membership[]>([])
-  const [activeTab,   setActiveTab]   = useState<'squad' | 'school'>('squad')
-  const [loading,     setLoading]     = useState(true)
-  const [modal,       setModal]       = useState<null | 'join' | 'squad' | 'school'>(null)
+  const [activeTab, setActiveTab] = useState<'squad' | 'school'>('squad')
+  const [loading, setLoading] = useState(true)
+  const [errorMsg, setErrorMsg] = useState('')
+  const [modal, setModal] = useState<null | 'join' | 'squad' | 'school'>(null)
+  const [selectedMembership, setSelectedMembership] = useState<Membership | null>(null)
 
   const load = useCallback(async () => {
-    const sb = createSupabaseBrowserClient()
-    const { data: { user } } = await sb.auth.getUser()
-    if (!user) { router.push('/login'); return }
-    const [profRes, statsRes, commRes] = await Promise.all([
-      sb.from('profiles').select('username, display_name, avatar_url').eq('id', user.id).single(),
-      sb.from('user_stats').select('current_level, total_exp').eq('user_id', user.id).single(),
-      fetch('/api/communities'),
-    ])
-    setProfile(profRes.data)
-    setStats(statsRes.data)
-    const commData = await commRes.json()
-    setMemberships(commData.data ?? [])
-    setLoading(false)
+    setErrorMsg('')
+    try {
+      const sb = createSupabaseBrowserClient()
+      const {
+        data: { user },
+      } = await sb.auth.getUser()
+
+      if (!user) {
+        router.push('/login')
+        return
+      }
+
+      const [profRes, statsRes, commRes] = await Promise.all([
+        sb.from('profiles').select('username, display_name, avatar_url').eq('id', user.id).single(),
+        sb.from('user_stats').select('current_level, total_exp').eq('user_id', user.id).single(),
+        fetch('/api/communities'),
+      ])
+
+      setProfile(profRes.data)
+      setStats(statsRes.data)
+
+      const commData = await commRes.json()
+      if (!commRes.ok || !commData.success) {
+        setErrorMsg(commData.error ?? 'Gagal memuat daftar komunitas.')
+      } else {
+        setMemberships(commData.data ?? [])
+      }
+    } catch {
+      setErrorMsg('Koneksi gagal saat memuat daftar komunitas.')
+    } finally {
+      setLoading(false)
+    }
   }, [router])
 
   useEffect(() => {
-    const timer = setTimeout(() => { void load() }, 0)
-    return () => clearTimeout(timer)
+    void load()
   }, [load])
 
+  const openModal = (type: 'join' | 'squad' | 'school', trigger?: HTMLElement) => {
+    lastTriggerRef.current = trigger ?? null
+    setModal(type)
+  }
+
+  const closeModal = () => {
+    setModal(null)
+    lastTriggerRef.current?.focus()
+  }
+
+  const closeDetail = () => {
+    setSelectedMembership(null)
+    lastTriggerRef.current?.focus()
+  }
+
   const userLevel = stats?.current_level ?? 1
-  const squads    = memberships.filter(m => m.community?.type === 'squad')
-  const schools   = memberships.filter(m => m.community?.type === 'school')
-  const shown     = activeTab === 'squad' ? squads : schools
+  const squads = memberships.filter(m => m.community?.type === 'squad')
+  const schools = memberships.filter(m => m.community?.type === 'school')
+  const shown = activeTab === 'squad' ? squads : schools
 
   return (
-    <div style={{ minHeight: '100vh', background: '#0D1526', color: '#F8FAFC' }}>
-      <Navbar username={profile?.username ?? ''} displayName={profile?.display_name} avatarUrl={profile?.avatar_url} currentLevel={stats?.current_level} />
+    <div className="min-h-screen bg-[#0B0D10] text-[#F3F4F6]">
+      <Navbar
+        username={profile?.username ?? ''}
+        displayName={profile?.display_name}
+        avatarUrl={profile?.avatar_url}
+        currentLevel={stats?.current_level}
+      />
 
-      <div style={{ maxWidth: 1060, margin: '0 auto', padding: '80px 24px 48px' }}>
-
-        {/* ── Header ── */}
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 28, gap: 16, flexWrap: 'wrap' }}>
+      <main className="mx-auto max-w-5xl px-4 pb-14 pt-20 sm:px-6">
+        <div className="mb-7 flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 style={{ fontFamily: 'var(--font-geist-mono)', fontSize: 24, fontWeight: 800, color: '#F1F5F9', marginBottom: 4 }}>
-              Community Hub
-            </h1>
-            <p style={{ fontSize: 13, color: '#475569' }}>
-              Belajar bersama, tumbuh bersama ·{' '}
-              <span style={{ color: '#22D3EE', fontWeight: 600 }}>Level {userLevel}</span>
+            <h1 className="font-mono text-2xl font-bold text-[#F3F4F6]">Community Hub</h1>
+            <p className="mt-1 text-sm text-[#C4CCD6]">
+              Belajar bersama dalam squad atau kelas ·{' '}
+              <span className="font-mono font-semibold text-[#2DD4BF]">Level {userLevel}</span>
             </p>
           </div>
 
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            <ActionBtn onClick={() => setModal('join')} color="#22D3EE" variant="outline">
-              <Key size={13} strokeWidth={2} /> Pakai Kode
-            </ActionBtn>
-            <ActionBtn
-              onClick={() => userLevel >= 15 ? setModal('squad') : undefined}
-              color={userLevel >= 15 ? '#22D3EE' : '#334155'}
-              variant={userLevel >= 15 ? 'outline' : 'ghost'}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={e => openModal('join', e.currentTarget)}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#5E6B7D] bg-[#12161B] px-3.5 font-mono text-xs font-semibold text-[#C4CCD6] transition-colors hover:border-[#2DD4BF] hover:bg-[#191F26] hover:text-[#F3F4F6]"
+            >
+              <Key size={14} aria-hidden="true" />
+              <span>Pakai Kode</span>
+            </button>
+
+            <button
+              type="button"
               disabled={userLevel < 15}
+              onClick={e => userLevel >= 15 && openModal('squad', e.currentTarget)}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border px-3.5 font-mono text-xs font-semibold transition-colors disabled:cursor-not-allowed"
+              style={{
+                borderColor: userLevel >= 15 ? '#2DD4BF' : '#262D37',
+                background: userLevel >= 15 ? '#12161B' : '#191F26',
+                color: userLevel >= 15 ? '#2DD4BF' : '#8E99A8',
+              }}
             >
-              {userLevel >= 15
-                ? <><Plus size={13} strokeWidth={2.5} /> Buat Squad</>
-                : <><Lock size={12} strokeWidth={2} /> Squad · Lv.15</>
-              }
-            </ActionBtn>
-            <ActionBtn
-              onClick={() => userLevel >= 25 ? setModal('school') : undefined}
-              color={userLevel >= 25 ? '#F59E0B' : '#334155'}
-              variant={userLevel >= 25 ? 'outline' : 'ghost'}
+              {userLevel >= 15 ? (
+                <>
+                  <Plus size={14} strokeWidth={2.5} aria-hidden="true" />
+                  <span>Buat Squad</span>
+                </>
+              ) : (
+                <>
+                  <Lock size={13} aria-hidden="true" />
+                  <span>Squad · Lv.15</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
               disabled={userLevel < 25}
+              onClick={e => userLevel >= 25 && openModal('school', e.currentTarget)}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border px-3.5 font-mono text-xs font-semibold transition-colors disabled:cursor-not-allowed"
+              style={{
+                borderColor: userLevel >= 25 ? '#F59E0B' : '#262D37',
+                background: userLevel >= 25 ? '#12161B' : '#191F26',
+                color: userLevel >= 25 ? '#F59E0B' : '#8E99A8',
+              }}
             >
-              {userLevel >= 25
-                ? <><Plus size={13} strokeWidth={2.5} /> Buat Sekolah</>
-                : <><Lock size={12} strokeWidth={2} /> Sekolah · Lv.25</>
-              }
-            </ActionBtn>
+              {userLevel >= 25 ? (
+                <>
+                  <Plus size={14} strokeWidth={2.5} aria-hidden="true" />
+                  <span>Buat Sekolah</span>
+                </>
+              ) : (
+                <>
+                  <Lock size={13} aria-hidden="true" />
+                  <span>Sekolah · Lv.25</span>
+                </>
+              )}
+            </button>
           </div>
         </div>
 
-        {/* ── Tabs ── */}
-        <div style={{ display: 'flex', gap: 0, marginBottom: 20, background: '#0D1A2E', borderRadius: 12, padding: 4, border: '1px solid #1A2535', width: 'fit-content' }}>
+        <div
+          role="tablist"
+          aria-label="Jenis komunitas"
+          className="mb-5 inline-flex rounded-lg border border-[#262D37] bg-[#12161B] p-1"
+        >
           {(['squad', 'school'] as const).map(t => {
             const active = activeTab === t
-            const col    = TYPE_COLOR[t]
-            const count  = t === 'squad' ? squads.length : schools.length
+            const col = TYPE_COLOR[t]
+            const count = t === 'squad' ? squads.length : schools.length
             return (
-              <button key={t} onClick={() => setActiveTab(t)} style={{
-                display: 'flex', alignItems: 'center', gap: 7,
-                padding: '8px 20px', borderRadius: 9, border: 'none', cursor: 'pointer',
-                fontFamily: 'var(--font-geist-mono)', fontSize: 11, fontWeight: 700,
-                letterSpacing: '0.07em', transition: 'all .18s',
-                background: active ? col : 'transparent',
-                color: active ? '#080F1C' : '#475569',
-              }}>
-                {t === 'squad'
-                  ? <Shield size={12} strokeWidth={2} />
-                  : <GraduationCap size={12} strokeWidth={2} />
-                }
-                {TYPE_LABEL[t].toUpperCase()}
-                <span style={{
-                  padding: '0 5px', borderRadius: 99, fontSize: 9,
-                  background: active ? 'rgba(0,0,0,0.2)' : '#1A2535',
-                  color: active ? '#080F1C' : '#475569',
-                }}>
+              <button
+                key={t}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveTab(t)}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-md px-4 font-mono text-xs font-bold transition-colors"
+                style={{
+                  background: active ? col : 'transparent',
+                  color: active ? '#080A0C' : '#C4CCD6',
+                }}
+              >
+                {t === 'squad' ? (
+                  <Shield size={13} strokeWidth={2} aria-hidden="true" />
+                ) : (
+                  <GraduationCap size={13} strokeWidth={2} aria-hidden="true" />
+                )}
+                <span>{TYPE_LABEL[t].toUpperCase()}</span>
+                <span
+                  className="rounded px-1.5 py-0.5 text-[11px]"
+                  style={{
+                    background: active ? 'rgba(8,10,12,0.18)' : '#191F26',
+                    color: active ? '#080A0C' : '#C4CCD6',
+                  }}
+                >
                   {count}
                 </span>
               </button>
@@ -497,34 +891,88 @@ export default function CommunityPage() {
           })}
         </div>
 
-        {/* ── Content ── */}
         {loading ? (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 14 }}>
-            {[1, 2, 3].map(i => <div key={i} className="shimmer" style={{ height: 130, borderRadius: 14 }} />)}
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+            {[1, 2, 3].map(i => (
+              <div key={i} className="shimmer h-36 rounded-xl" />
+            ))}
+          </div>
+        ) : errorMsg ? (
+          <div
+            role="alert"
+            className="flex flex-col items-center justify-center rounded-xl border border-[#4C2126] bg-[#1B1113] p-8 text-center"
+          >
+            <AlertCircle size={22} color="#F87171" aria-hidden="true" />
+            <p className="mt-2.5 text-sm text-[#F87171]">{errorMsg}</p>
+            <button
+              type="button"
+              onClick={() => {
+                setLoading(true)
+                void load()
+              }}
+              className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#5E6B7D] bg-[#12161B] px-4 font-mono text-xs font-semibold text-[#F3F4F6] hover:bg-[#191F26]"
+            >
+              <RefreshCw size={14} aria-hidden="true" />
+              <span>Muat Ulang</span>
+            </button>
           </div>
         ) : shown.length === 0 ? (
           <EmptyState
             type={activeTab}
             userLevel={userLevel}
-            onJoin={() => setModal('join')}
-            onCreate={() => setModal(activeTab)}
+            onJoin={() => openModal('join')}
+            onCreate={() => openModal(activeTab)}
           />
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 14 }}>
-            {shown.map((m, i) => (
-              <CommunityCard key={i} membership={m} onClick={() => router.push(`/community/${m.community.id}`)} />
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+            {shown.map(m => (
+              <CommunityCard
+                key={m.community.id}
+                membership={m}
+                onSelect={trigger => {
+                  lastTriggerRef.current = trigger
+                  setSelectedMembership(m)
+                }}
+              />
             ))}
           </div>
         )}
-      </div>
+      </main>
 
-      {modal === 'join'   && <JoinModal onClose={() => setModal(null)} onJoined={() => { setModal(null); load() }} />}
-      {modal === 'squad'  && <CreateModal type="squad"  userLevel={userLevel} onClose={() => setModal(null)} onCreated={() => { setModal(null); load() }} />}
-      {modal === 'school' && <CreateModal type="school" userLevel={userLevel} onClose={() => setModal(null)} onCreated={() => { setModal(null); load() }} />}
-
-      <style jsx>{`
-        @keyframes scale-in { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
-      `}</style>
+      {modal === 'join' && (
+        <JoinModal
+          onClose={closeModal}
+          onJoined={() => {
+            setModal(null)
+            void load()
+          }}
+        />
+      )}
+      {modal === 'squad' && (
+        <CreateModal
+          type="squad"
+          userLevel={userLevel}
+          onClose={closeModal}
+          onCreated={() => {
+            setModal(null)
+            void load()
+          }}
+        />
+      )}
+      {modal === 'school' && (
+        <CreateModal
+          type="school"
+          userLevel={userLevel}
+          onClose={closeModal}
+          onCreated={() => {
+            setModal(null)
+            void load()
+          }}
+        />
+      )}
+      {selectedMembership && (
+        <DetailModal membership={selectedMembership} onClose={closeDetail} />
+      )}
     </div>
   )
 }

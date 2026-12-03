@@ -1,24 +1,62 @@
 'use client'
 
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useId, useRef } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createSupabaseBrowserClient } from '@/lib/supabase/browser'
 import Navbar from '@/components/navigation/Navbar'
-import { Camera, Trash2, Save, Eye, EyeOff, Star, Check, AlertCircle, Loader2, User, FileText, Globe, Shield } from 'lucide-react'
+import BadgeIcon from '@/components/shared/BadgeIcon'
+import {
+  Camera,
+  Trash2,
+  Save,
+  Star,
+  Check,
+  AlertCircle,
+  Loader2,
+  User,
+  Shield,
+} from 'lucide-react'
 
 interface Profile {
-  id: string; username: string; display_name: string;
-  avatar_url: string | null; hero_class: string | null;
-  bio: string | null; is_public: boolean;
+  id: string
+  username: string
+  display_name: string
+  avatar_url: string | null
+  hero_class: string | null
+  bio: string | null
+  is_public: boolean
 }
-interface Stats { current_level: number; total_exp: number }
-interface Badge { id: string; slug: string; name: string; description: string; category: string; rarity: string; icon_url: string | null }
-interface UserBadge { id: string; earned_at: string; is_featured: boolean; badge: Badge }
+
+interface Stats {
+  current_level: number
+  total_exp: number
+}
+
+interface Badge {
+  id: string
+  slug: string
+  name: string
+  description: string
+  category: string
+  rarity: string
+  icon_url: string | null
+}
+
+interface UserBadge {
+  id: string
+  earned_at: string
+  is_featured: boolean
+  badge: Badge
+}
 
 interface SupabaseBadgeRow {
-  id: string; earned_at: string; is_featured: boolean;
-  badge: Badge | Badge[] | null;
+  id: string
+  earned_at: string
+  is_featured: boolean
+  badge: Badge | Badge[] | null
 }
+
 function normalizeBadges(rows: SupabaseBadgeRow[]): UserBadge[] {
   return rows
     .map(r => ({ ...r, badge: Array.isArray(r.badge) ? r.badge[0] : r.badge }))
@@ -26,154 +64,205 @@ function normalizeBadges(rows: SupabaseBadgeRow[]): UserBadge[] {
 }
 
 const RARITY_COLOR: Record<string, string> = {
-  common: '#64748B', rare: '#22D3EE', epic: '#A78BFA', legendary: '#F59E0B'
-}
-const HERO_COLOR: Record<string, string> = {
-  logic_warrior: '#F59E0B', web_mage: '#22D3EE', data_ranger: '#A78BFA'
+  common: '#8E99A8',
+  rare: '#2DD4BF',
+  epic: '#A78BFA',
+  legendary: '#F59E0B',
 }
 
-function Section({ title, icon: Icon, children }: {
-  title: string; icon: React.ElementType; children: React.ReactNode
+const HERO_COLOR: Record<string, string> = {
+  logic_warrior: '#F59E0B',
+  web_mage: '#2DD4BF',
+  data_ranger: '#A78BFA',
+}
+
+function Section({
+  title,
+  icon: Icon,
+  children,
+}: {
+  title: string
+  icon: React.ElementType
+  children: React.ReactNode
 }) {
   return (
-    <div style={{ background: '#111D35', border: '1px solid #1A2535', borderRadius: 16, overflow: 'hidden', marginBottom: 20 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 20px', borderBottom: '1px solid #1A2535' }}>
-        <Icon size={15} strokeWidth={1.75} color="#475569" />
-        <span style={{ fontFamily: 'var(--font-geist-mono)', fontSize: 12, fontWeight: 700, color: '#475569', letterSpacing: '0.08em' }}>
-          {title}
-        </span>
+    <section className="mb-5 overflow-hidden rounded-xl border border-[#262D37] bg-[#12161B]">
+      <div className="flex items-center gap-2.5 border-b border-[#262D37] px-5 py-3.5">
+        <Icon size={15} strokeWidth={1.75} className="text-[#8E99A8]" aria-hidden="true" />
+        <h2 className="font-mono text-xs font-bold tracking-wider text-[#C4CCD6]">{title}</h2>
       </div>
-      <div style={{ padding: '20px' }}>{children}</div>
-    </div>
+      <div className="p-5">{children}</div>
+    </section>
   )
 }
 
-function Field({ label, value, onChange, placeholder, maxLength, type = 'text', hint, error, multiline }: {
-  label: string; value: string; onChange: (v: string) => void;
-  placeholder?: string; maxLength?: number; type?: string;
-  hint?: string; error?: string; multiline?: boolean;
+function Field({
+  label,
+  value,
+  onChange,
+  placeholder,
+  maxLength,
+  type = 'text',
+  hint,
+  error,
+  multiline,
+  disabled,
+}: {
+  label: string
+  value: string
+  onChange: (v: string) => void
+  placeholder?: string
+  maxLength?: number
+  type?: string
+  hint?: string
+  error?: string
+  multiline?: boolean
+  disabled?: boolean
 }) {
-  const [focused, setFocused] = useState(false)
-  const borderColor = error ? '#F87171' : focused ? '#22D3EE' : '#1A2535'
+  const fieldId = useId()
+  const baseInputClass =
+    'w-full rounded-lg border bg-[#080A0C] px-3.5 py-2.5 text-sm text-[#F3F4F6] placeholder:text-[#8E99A8] focus:border-[#2DD4BF] focus:outline-none disabled:cursor-not-allowed disabled:opacity-70 ' +
+    (error ? 'border-[#F87171]' : 'border-[#5E6B7D]')
 
   return (
-    <div style={{ marginBottom: 18 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-        <label style={{ fontSize: 10, color: error ? '#F87171' : focused ? '#22D3EE' : '#475569', fontFamily: 'var(--font-geist-mono)', letterSpacing: '0.1em', fontWeight: 700, transition: 'color .15s' }}>
+    <div className="mb-4 last:mb-0">
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <label
+          htmlFor={fieldId}
+          className={`font-mono text-xs font-semibold ${
+            error ? 'text-[#F87171]' : 'text-[#C4CCD6]'
+          }`}
+        >
           {label}
         </label>
         {maxLength && (
-          <span style={{ fontSize: 10, color: value.length > maxLength * 0.85 ? '#F59E0B' : '#334155' }}>
+          <span
+            className={`font-mono text-xs ${
+              value.length > maxLength * 0.85 ? 'text-[#F59E0B]' : 'text-[#8E99A8]'
+            }`}
+          >
             {value.length}/{maxLength}
           </span>
         )}
       </div>
+
       {multiline ? (
         <textarea
+          id={fieldId}
           value={value}
           onChange={e => onChange(e.target.value)}
           placeholder={placeholder}
           maxLength={maxLength}
           rows={3}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          style={{
-            width: '100%', background: '#080F1C', border: `1px solid ${borderColor}`,
-            borderRadius: 10, padding: '10px 13px', color: '#F1F5F9',
-            fontSize: 13, fontFamily: 'var(--font-inter)', outline: 'none',
-            resize: 'vertical', minHeight: 80, boxSizing: 'border-box',
-            transition: 'border-color .15s', lineHeight: 1.6,
-          }}
+          disabled={disabled}
+          className={`${baseInputClass} min-h-[88px] resize-y leading-relaxed`}
         />
       ) : (
         <input
-          type={type} value={value}
+          id={fieldId}
+          type={type}
+          value={value}
           onChange={e => onChange(e.target.value)}
           placeholder={placeholder}
           maxLength={maxLength}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          style={{
-            width: '100%', background: '#080F1C', border: `1px solid ${borderColor}`,
-            borderRadius: 10, padding: '10px 13px', color: '#F1F5F9',
-            fontSize: 13, fontFamily: 'var(--font-inter)', outline: 'none',
-            boxSizing: 'border-box', transition: 'border-color .15s',
-          }}
+          disabled={disabled}
+          aria-invalid={!!error || undefined}
+          className={`${baseInputClass} min-h-[44px]`}
         />
       )}
-      {hint && !error && <p style={{ fontSize: 11, color: '#334155', marginTop: 5 }}>{hint}</p>}
+
+      {hint && !error && <p className="mt-1.5 text-xs text-[#8E99A8]">{hint}</p>}
       {error && (
-        <p style={{ fontSize: 11, color: '#F87171', marginTop: 5, display: 'flex', alignItems: 'center', gap: 4 }}>
-          <AlertCircle size={11} /> {error}
+        <p role="alert" className="mt-1.5 flex items-center gap-1.5 text-xs text-[#F87171]">
+          <AlertCircle size={13} aria-hidden="true" />
+          <span>{error}</span>
         </p>
       )}
     </div>
   )
 }
 
-function Toggle({ value, onChange, label, hint }: {
-  value: boolean; onChange: (v: boolean) => void; label: string; hint?: string
+function Toggle({
+  value,
+  onChange,
+  label,
+  hint,
+}: {
+  value: boolean
+  onChange: (v: boolean) => void
+  label: string
+  hint?: string
 }) {
+  const labelId = useId()
+
   return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '4px 0' }}>
+    <div className="flex items-center justify-between gap-4">
       <div>
-        <p style={{ fontSize: 13, color: '#F1F5F9', marginBottom: hint ? 2 : 0 }}>{label}</p>
-        {hint && <p style={{ fontSize: 11, color: '#475569' }}>{hint}</p>}
+        <p id={labelId} className="text-sm font-medium text-[#F3F4F6]">
+          {label}
+        </p>
+        {hint && <p className="mt-0.5 text-xs text-[#8E99A8]">{hint}</p>}
       </div>
-      <div
+
+      <button
+        type="button"
+        role="switch"
+        aria-checked={value}
+        aria-labelledby={labelId}
         onClick={() => onChange(!value)}
+        className="relative h-7 w-12 shrink-0 rounded-full border transition-colors"
         style={{
-          width: 44, height: 24, borderRadius: 99, flexShrink: 0,
-          background: value ? '#22D3EE' : '#1E2D3D', cursor: 'pointer',
-          position: 'relative', transition: 'background .2s',
-          boxShadow: value ? '0 0 10px #22D3EE44' : 'none',
+          background: value ? '#2DD4BF' : '#191F26',
+          borderColor: value ? '#2DD4BF' : '#5E6B7D',
         }}
       >
-        <div style={{
-          position: 'absolute', top: 3, width: 18, height: 18, borderRadius: '50%',
-          background: '#F8FAFC', transition: 'left .18s',
-          left: value ? 23 : 3, boxShadow: '0 1px 3px rgba(0,0,0,0.3)',
-        }} />
-      </div>
+        <span
+          className="block h-5 w-5 rounded-full bg-[#F3F4F6] transition-transform"
+          style={{ transform: value ? 'translateX(22px)' : 'translateX(3px)' }}
+        />
+      </button>
     </div>
   )
 }
 
 function Toast({ msg, type }: { msg: string; type: 'success' | 'error' }) {
   return (
-    <div style={{
-      position: 'fixed', bottom: 28, left: '50%', transform: 'translateX(-50%)',
-      zIndex: 100, padding: '11px 20px', borderRadius: 12,
-      background: type === 'success' ? 'rgba(52,211,153,0.12)' : 'rgba(248,113,113,0.1)',
-      border: `1px solid ${type === 'success' ? '#34D39944' : '#F8717144'}`,
-      color: type === 'success' ? '#34D399' : '#F87171',
-      fontSize: 13, fontFamily: 'var(--font-geist-mono)', fontWeight: 600,
-      display: 'flex', alignItems: 'center', gap: 8,
-      animation: 'toast-up .3s ease',
-      boxShadow: '0 8px 32px rgba(0,0,0,0.4)',
-      whiteSpace: 'nowrap',
-    }}>
-      {type === 'success' ? <Check size={14} strokeWidth={2.5} /> : <AlertCircle size={14} strokeWidth={2} />}
-      {msg}
+    <div
+      role="status"
+      aria-live="polite"
+      className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-lg border px-4 py-2.5 font-mono text-xs font-semibold"
+      style={{
+        background: type === 'success' ? '#0D1C15' : '#1B1113',
+        borderColor: type === 'success' ? '#1E3D2D' : '#4C2126',
+        color: type === 'success' ? '#34D399' : '#F87171',
+      }}
+    >
+      {type === 'success' ? (
+        <Check size={14} strokeWidth={2.5} aria-hidden="true" />
+      ) : (
+        <AlertCircle size={14} strokeWidth={2} aria-hidden="true" />
+      )}
+      <span>{msg}</span>
     </div>
   )
 }
 
 export default function SettingsPage() {
-  const router     = useRouter()
-  const fileRef    = useRef<HTMLInputElement>(null)
-  const [profile,    setProfile]    = useState<Profile | null>(null)
-  const [stats,      setStats]      = useState<Stats | null>(null)
+  const router = useRouter()
+  const fileRef = useRef<HTMLInputElement>(null)
+
+  const [profile, setProfile] = useState<Profile | null>(null)
+  const [stats, setStats] = useState<Stats | null>(null)
   const [userBadges, setUserBadges] = useState<UserBadge[]>([])
-  const [loading,    setLoading]    = useState(true)
+  const [loading, setLoading] = useState(true)
   const [displayName, setDisplayName] = useState('')
-  const [bio,         setBio]         = useState('')
-  const [isPublic,    setIsPublic]    = useState(true)
+  const [bio, setBio] = useState('')
+  const [isPublic, setIsPublic] = useState(true)
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null)
-  const [avatarFile,    setAvatarFile]    = useState<File | null>(null)
-  const [saving,       setSaving]       = useState(false)
+  const [avatarFile, setAvatarFile] = useState<File | null>(null)
+  const [saving, setSaving] = useState(false)
   const [savingAvatar, setSavingAvatar] = useState(false)
-  const [toast,        setToast]        = useState<{ msg: string; type: 'success' | 'error' } | null>(null)
+  const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null)
 
   const showToast = (msg: string, type: 'success' | 'error' = 'success') => {
     setToast({ msg, type })
@@ -183,13 +272,28 @@ export default function SettingsPage() {
   useEffect(() => {
     async function load() {
       const sb = createSupabaseBrowserClient()
-      const { data: { user } } = await sb.auth.getUser()
-      if (!user) { router.push('/login'); return }
+      const {
+        data: { user },
+      } = await sb.auth.getUser()
+      if (!user) {
+        router.push('/login')
+        return
+      }
 
       const [profRes, statsRes, badgeRes] = await Promise.all([
-        sb.from('profiles').select('id, username, display_name, avatar_url, hero_class, bio, is_public').eq('id', user.id).single(),
+        sb
+          .from('profiles')
+          .select('id, username, display_name, avatar_url, hero_class, bio, is_public')
+          .eq('id', user.id)
+          .single(),
         sb.from('user_stats').select('current_level, total_exp').eq('user_id', user.id).single(),
-        sb.from('user_badges').select('id, earned_at, is_featured, badge:badges(id, slug, name, description, category, rarity, icon_url)').eq('user_id', user.id).order('earned_at', { ascending: false }),
+        sb
+          .from('user_badges')
+          .select(
+            'id, earned_at, is_featured, badge:badges(id, slug, name, description, category, rarity, icon_url)',
+          )
+          .eq('user_id', user.id)
+          .order('earned_at', { ascending: false }),
       ])
 
       if (profRes.data) {
@@ -202,16 +306,24 @@ export default function SettingsPage() {
       setUserBadges(normalizeBadges((badgeRes.data ?? []) as SupabaseBadgeRow[]))
       setLoading(false)
     }
-    load()
+    void load()
   }, [router])
+
+  useEffect(() => {
+    return () => {
+      if (avatarPreview) URL.revokeObjectURL(avatarPreview)
+    }
+  }, [avatarPreview])
 
   const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
-    if (file.size > 2 * 1024 * 1024) { showToast('Ukuran file maksimal 2MB', 'error'); return }
+    if (file.size > 2 * 1024 * 1024) {
+      showToast('Ukuran file maksimal 2MB', 'error')
+      return
+    }
     setAvatarFile(file)
-    const url = URL.createObjectURL(file)
-    setAvatarPreview(url)
+    setAvatarPreview(URL.createObjectURL(file))
   }
 
   const handleAvatarSave = async () => {
@@ -220,168 +332,213 @@ export default function SettingsPage() {
     try {
       const fd = new FormData()
       fd.append('file', avatarFile)
-      const res  = await fetch('/api/profile/avatar', { method: 'POST', body: fd })
+      const res = await fetch('/api/profile/avatar', { method: 'POST', body: fd })
       const data = await res.json()
-      if (!res.ok || !data.success) { showToast(data.error ?? 'Gagal upload avatar', 'error'); return }
-      setProfile(p => p ? { ...p, avatar_url: data.data?.avatar_url } : p)
+      if (!res.ok || !data.success) {
+        showToast(data.error ?? 'Gagal mengunggah avatar', 'error')
+        return
+      }
+      setProfile(p => (p ? { ...p, avatar_url: data.data?.avatar_url } : p))
       setAvatarFile(null)
       setAvatarPreview(null)
       showToast('Avatar berhasil diperbarui')
-    } catch { showToast('Koneksi gagal', 'error') }
-    finally { setSavingAvatar(false) }
+    } catch {
+      showToast('Koneksi gagal', 'error')
+    } finally {
+      setSavingAvatar(false)
+    }
   }
 
   const handleAvatarRemove = async () => {
     setSavingAvatar(true)
     try {
       const res = await fetch('/api/profile/avatar', { method: 'DELETE' })
-      if (!res.ok) { showToast('Gagal menghapus avatar', 'error'); return }
-      setProfile(p => p ? { ...p, avatar_url: null } : p)
+      if (!res.ok) {
+        showToast('Gagal menghapus avatar', 'error')
+        return
+      }
+      setProfile(p => (p ? { ...p, avatar_url: null } : p))
       setAvatarPreview(null)
       setAvatarFile(null)
       showToast('Avatar dihapus')
-    } catch { showToast('Koneksi gagal', 'error') }
-    finally { setSavingAvatar(false) }
+    } catch {
+      showToast('Koneksi gagal', 'error')
+    } finally {
+      setSavingAvatar(false)
+    }
   }
 
   const handleSave = async () => {
-    if (!displayName.trim()) return showToast('Display name tidak boleh kosong', 'error')
+    if (!displayName.trim()) {
+      showToast('Display name tidak boleh kosong', 'error')
+      return
+    }
     setSaving(true)
     try {
-      const res  = await fetch('/api/profile/me', {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ display_name: displayName.trim(), bio: bio.trim(), is_public: isPublic }),
+      const res = await fetch('/api/profile/me', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          display_name: displayName.trim(),
+          bio: bio.trim(),
+          is_public: isPublic,
+        }),
       })
       const data = await res.json()
-      if (!res.ok || !data.success) { showToast(data.error ?? 'Gagal menyimpan', 'error'); return }
+      if (!res.ok || !data.success) {
+        showToast(data.error ?? 'Gagal menyimpan perubahan', 'error')
+        return
+      }
       showToast('Profil berhasil disimpan')
-    } catch { showToast('Koneksi gagal', 'error') }
-    finally { setSaving(false) }
+    } catch {
+      showToast('Koneksi gagal', 'error')
+    } finally {
+      setSaving(false)
+    }
   }
 
   const toggleFeatured = async (ub: UserBadge) => {
     const nextFeatured = !ub.is_featured
-    setUserBadges(prev => prev.map(b => b.id === ub.id ? { ...b, is_featured: nextFeatured } : b))
+    setUserBadges(prev =>
+      prev.map(b => (b.id === ub.id ? { ...b, is_featured: nextFeatured } : b)),
+    )
     try {
-      const res  = await fetch('/api/profile/badges/featured', {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      const res = await fetch('/api/profile/badges/featured', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ user_badge_id: ub.id, is_featured: nextFeatured }),
       })
       const data = await res.json()
       if (!res.ok || !data.success) {
-        setUserBadges(prev => prev.map(b => b.id === ub.id ? { ...b, is_featured: ub.is_featured } : b))
-        showToast(data.error ?? 'Gagal update badge', 'error')
+        setUserBadges(prev =>
+          prev.map(b => (b.id === ub.id ? { ...b, is_featured: ub.is_featured } : b)),
+        )
+        showToast(data.error ?? 'Gagal memperbarui badge', 'error')
       } else {
         showToast(nextFeatured ? 'Badge ditambahkan ke unggulan' : 'Badge dihapus dari unggulan')
       }
     } catch {
-      setUserBadges(prev => prev.map(b => b.id === ub.id ? { ...b, is_featured: ub.is_featured } : b))
+      setUserBadges(prev =>
+        prev.map(b => (b.id === ub.id ? { ...b, is_featured: ub.is_featured } : b)),
+      )
       showToast('Koneksi gagal', 'error')
     }
   }
 
-  const accentColor  = profile?.hero_class ? HERO_COLOR[profile.hero_class] ?? '#22D3EE' : '#22D3EE'
-  const initial      = (profile?.display_name || profile?.username || '?')[0].toUpperCase()
+  const accentColor = profile?.hero_class ? HERO_COLOR[profile.hero_class] ?? '#2DD4BF' : '#2DD4BF'
+  const initial = (profile?.display_name || profile?.username || '?')[0].toUpperCase()
   const currentAvatar = avatarPreview ?? profile?.avatar_url
   const featuredCount = userBadges.filter(b => b.is_featured).length
-  const validBadges   = userBadges.filter(b => b.badge)
+  const validBadges = userBadges.filter(b => b.badge)
 
   if (loading) {
     return (
-      <div style={{ minHeight: '100vh', background: '#0D1526', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <Loader2 size={24} color="#22D3EE" style={{ animation: 'spin 1s linear infinite' }} />
+      <div className="flex min-h-screen items-center justify-center bg-[#0B0D10]">
+        <Loader2 size={24} className="animate-spin text-[#2DD4BF]" aria-label="Memuat pengaturan" />
       </div>
     )
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: '#0D1526', color: '#F8FAFC' }}>
-      <Navbar username={profile?.username ?? ''} displayName={profile?.display_name} avatarUrl={profile?.avatar_url} currentLevel={stats?.current_level} />
+    <div className="min-h-screen bg-[#0B0D10] text-[#F3F4F6]">
+      <Navbar
+        username={profile?.username ?? ''}
+        displayName={profile?.display_name}
+        avatarUrl={profile?.avatar_url}
+        currentLevel={stats?.current_level}
+      />
 
-      <div style={{ maxWidth: 720, margin: '0 auto', padding: '80px 24px 48px' }}>
-        <div style={{ marginBottom: 28 }}>
-          <h1 style={{ fontFamily: 'var(--font-geist-mono)', fontSize: 22, fontWeight: 800, color: '#F1F5F9', marginBottom: 3 }}>
-            Settings
-          </h1>
-          <p style={{ fontSize: 13, color: '#475569' }}>
-            Kelola profil dan preferensi akun kamu
-          </p>
-        </div>
+      <main className="mx-auto max-w-2xl px-4 pb-14 pt-20 sm:px-6">
+        <header className="mb-7">
+          <h1 className="font-mono text-2xl font-bold text-[#F3F4F6]">Settings</h1>
+          <p className="mt-1 text-sm text-[#C4CCD6]">Kelola profil dan preferensi akun kamu</p>
+        </header>
 
         <Section title="AVATAR" icon={Camera}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
-            <div style={{ position: 'relative', flexShrink: 0 }}>
-              <div style={{
-                width: 80, height: 80, borderRadius: '50%',
-                background: `${accentColor}22`, border: `2.5px solid ${accentColor}`,
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                overflow: 'hidden',
-                boxShadow: `0 0 20px ${accentColor}22`,
-              }}>
-                {currentAvatar
-                  ? <img src={currentAvatar} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                  : <span style={{ fontFamily: 'var(--font-geist-mono)', fontWeight: 700, fontSize: 28, color: accentColor }}>{initial}</span>
-                }
+          <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
+            <div className="relative shrink-0">
+              <div
+                className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-full border-2 bg-[#080A0C]"
+                style={{ borderColor: accentColor }}
+              >
+                {currentAvatar ? (
+                  <img
+                    src={currentAvatar}
+                    alt={`Avatar ${profile?.display_name || profile?.username || 'pengguna'}`}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <span className="font-mono text-2xl font-bold" style={{ color: accentColor }}>
+                    {initial}
+                  </span>
+                )}
               </div>
               {avatarFile && (
-                <div style={{
-                  position: 'absolute', bottom: -2, right: -2,
-                  width: 18, height: 18, borderRadius: '50%',
-                  background: '#F59E0B', border: '2px solid #0D1526',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                }}>
-                  <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#080F1C' }} />
-                </div>
+                <span
+                  aria-label="Foto baru belum disimpan"
+                  className="absolute bottom-0 right-0 h-4 w-4 rounded-full border-2 border-[#12161B] bg-[#F59E0B]"
+                />
               )}
             </div>
 
-            <div style={{ flex: 1 }}>
-              <p style={{ fontSize: 12, color: '#475569', marginBottom: 12 }}>
-                JPG, PNG, atau WebP · Maks 2MB
-              </p>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <input ref={fileRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleAvatarChange} />
+            <div className="min-w-0 flex-1">
+              <p className="mb-3 text-xs text-[#8E99A8]">JPG, PNG, atau WebP · Maksimal 2MB</p>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handleAvatarChange}
+                  aria-label="Unggah foto avatar"
+                />
 
                 {avatarFile ? (
                   <>
-                    <button onClick={handleAvatarSave} disabled={savingAvatar} style={{
-                      display: 'flex', alignItems: 'center', gap: 6,
-                      padding: '7px 14px', borderRadius: 8, border: 'none',
-                      background: '#34D399', color: '#080F1C',
-                      fontSize: 12, fontWeight: 700, cursor: 'pointer',
-                      fontFamily: 'var(--font-geist-mono)',
-                      opacity: savingAvatar ? 0.6 : 1,
-                    }}>
-                      {savingAvatar ? <Loader2 size={12} style={{ animation: 'spin 1s linear infinite' }} /> : <Save size={12} strokeWidth={2.5} />}
-                      Simpan Avatar
+                    <button
+                      type="button"
+                      onClick={handleAvatarSave}
+                      disabled={savingAvatar}
+                      className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#34D399] px-4 font-mono text-xs font-bold text-[#080A0C] transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {savingAvatar ? (
+                        <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Save size={14} strokeWidth={2.5} aria-hidden="true" />
+                      )}
+                      <span>Simpan Avatar</span>
                     </button>
-                    <button onClick={() => { setAvatarFile(null); setAvatarPreview(null) }} style={{
-                      padding: '7px 14px', borderRadius: 8, border: '1px solid #1A2535',
-                      background: 'none', color: '#475569', fontSize: 12, cursor: 'pointer',
-                    }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAvatarFile(null)
+                        setAvatarPreview(null)
+                      }}
+                      className="inline-flex min-h-[44px] items-center rounded-lg border border-[#5E6B7D] bg-[#080A0C] px-4 text-xs font-medium text-[#C4CCD6] hover:bg-[#191F26] hover:text-[#F3F4F6]"
+                    >
                       Batal
                     </button>
                   </>
                 ) : (
                   <>
-                    <button onClick={() => fileRef.current?.click()} style={{
-                      display: 'flex', alignItems: 'center', gap: 6,
-                      padding: '7px 14px', borderRadius: 8,
-                      border: `1px solid ${accentColor}44`, background: `${accentColor}0e`,
-                      color: accentColor, fontSize: 12, fontWeight: 700, cursor: 'pointer',
-                      fontFamily: 'var(--font-geist-mono)',
-                    }}>
-                      <Camera size={12} strokeWidth={2} /> Ganti Foto
+                    <button
+                      type="button"
+                      onClick={() => fileRef.current?.click()}
+                      className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border bg-[#080A0C] px-4 font-mono text-xs font-bold transition-colors hover:bg-[#191F26]"
+                      style={{ borderColor: accentColor, color: accentColor }}
+                    >
+                      <Camera size={14} strokeWidth={2} aria-hidden="true" />
+                      <span>Ganti Foto</span>
                     </button>
                     {profile?.avatar_url && (
-                      <button onClick={handleAvatarRemove} disabled={savingAvatar} style={{
-                        display: 'flex', alignItems: 'center', gap: 6,
-                        padding: '7px 14px', borderRadius: 8,
-                        border: '1px solid rgba(248,113,113,0.25)', background: 'rgba(248,113,113,0.06)',
-                        color: '#F87171', fontSize: 12, cursor: 'pointer',
-                        opacity: savingAvatar ? 0.6 : 1,
-                      }}>
-                        <Trash2 size={12} strokeWidth={2} /> Hapus
+                      <button
+                        type="button"
+                        onClick={handleAvatarRemove}
+                        disabled={savingAvatar}
+                        className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#4C2126] bg-[#1B1113] px-4 text-xs font-medium text-[#F87171] transition-colors hover:bg-[#2A171A] disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        <Trash2 size={14} strokeWidth={2} aria-hidden="true" />
+                        <span>Hapus</span>
                       </button>
                     )}
                   </>
@@ -397,6 +554,7 @@ export default function SettingsPage() {
             value={profile?.username ?? ''}
             onChange={() => {}}
             hint="Username tidak bisa diubah"
+            disabled
           />
           <Field
             label="DISPLAY NAME"
@@ -423,100 +581,98 @@ export default function SettingsPage() {
             label="Profil Publik"
             hint="Profil dan statistik kamu bisa dilihat pengguna lain"
           />
-          <div style={{ marginTop: 12, padding: '10px 14px', borderRadius: 9, background: '#080F1C', border: '1px solid #1A2535' }}>
-            <p style={{ fontSize: 11, color: '#334155', lineHeight: 1.6 }}>
-              {isPublic
-                ? 'Profil kamu bisa dilihat siapa saja yang mengetahui username kamu.'
-                : 'Profil kamu hanya bisa dilihat oleh dirimu sendiri.'
-              }
-            </p>
+          <div className="mt-3.5 rounded-lg border border-[#262D37] bg-[#080A0C] px-3.5 py-2.5 text-xs leading-relaxed text-[#C4CCD6]">
+            {isPublic
+              ? 'Profil kamu bisa dilihat siapa saja yang mengetahui username kamu.'
+              : 'Profil kamu hanya bisa dilihat oleh dirimu sendiri.'}
           </div>
         </Section>
 
         {validBadges.length > 0 && (
           <Section title="BADGE UNGGULAN" icon={Star}>
-            <p style={{ fontSize: 12, color: '#475569', marginBottom: 16, lineHeight: 1.6 }}>
-              Pilih hingga <span style={{ color: '#F59E0B', fontWeight: 600 }}>3 badge</span> untuk ditampilkan di profilmu.
-              Terpilih: <span style={{ color: '#F59E0B', fontWeight: 600 }}>{featuredCount}/3</span>
+            <p className="mb-4 text-xs leading-relaxed text-[#C4CCD6]">
+              Pilih hingga <span className="font-semibold text-[#F59E0B]">3 badge</span> untuk ditampilkan di profilmu. Terpilih:{' '}
+              <span className="font-mono font-semibold text-[#F59E0B]">{featuredCount}/3</span>
             </p>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 10 }}>
+
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               {validBadges.map(ub => {
-                const col      = RARITY_COLOR[ub.badge.rarity] ?? '#64748B'
+                const col = RARITY_COLOR[ub.badge.rarity] ?? '#8E99A8'
                 const featured = ub.is_featured
-                const canAdd   = !featured && featuredCount < 3
+                const canAdd = !featured && featuredCount < 3
 
                 return (
-                  <div
+                  <button
                     key={ub.id}
-                    onClick={() => (featured || canAdd) ? toggleFeatured(ub) : undefined}
+                    type="button"
+                    aria-pressed={featured}
+                    disabled={!featured && !canAdd}
+                    onClick={() => (featured || canAdd) && toggleFeatured(ub)}
+                    className="flex min-h-[56px] items-center gap-3 rounded-lg border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45"
                     style={{
-                      display: 'flex', alignItems: 'center', gap: 10,
-                      padding: '10px 12px', borderRadius: 10, cursor: featured || canAdd ? 'pointer' : 'default',
-                      background: featured ? `${col}12` : '#080F1C',
-                      border: `1px solid ${featured ? col + '55' : '#1A2535'}`,
-                      transition: 'all .18s',
-                      opacity: !featured && !canAdd ? 0.4 : 1,
+                      background: featured ? '#191F26' : '#080A0C',
+                      borderColor: featured ? col : '#262D37',
                     }}
                   >
-                    <div style={{
-                      width: 36, height: 36, borderRadius: 9, flexShrink: 0,
-                      background: `${col}18`, border: `1px solid ${col}33`,
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      fontSize: 17,
-                    }}>
-                      {ub.badge.icon_url ? <div style={{width:36,height:36}} dangerouslySetInnerHTML={{__html:ub.badge.icon_url}}/> : <span style={{fontFamily:'var(--font-geist-mono)',fontWeight:700,fontSize:14,color:col}}>{ub.badge.name[0]}</span>}
+                    <div
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border bg-[#12161B]"
+                      style={{ borderColor: `${col}44` }}
+                    >
+                      <BadgeIcon slug={ub.badge.slug} rarity={ub.badge.rarity} size={18} />
                     </div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <p style={{ fontSize: 12, fontWeight: 600, color: '#F1F5F9', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-semibold text-[#F3F4F6]">
                         {ub.badge.name}
                       </p>
-                      <p style={{ fontSize: 10, color: col, fontFamily: 'var(--font-geist-mono)', fontWeight: 700 }}>
+                      <p className="font-mono text-xs font-semibold" style={{ color: col }}>
                         {ub.badge.rarity}
                       </p>
                     </div>
                     {featured && (
-                      <div style={{ width: 20, height: 20, borderRadius: '50%', background: col, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <Check size={11} color="#080F1C" strokeWidth={3} />
-                      </div>
+                      <span
+                        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full"
+                        style={{ background: col }}
+                      >
+                        <Check size={12} color="#080A0C" strokeWidth={3} aria-hidden="true" />
+                      </span>
                     )}
-                  </div>
+                  </button>
                 )
               })}
             </div>
           </Section>
         )}
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-          <button onClick={() => router.push('/profile')} style={{
-            padding: '10px 20px', borderRadius: 10, border: '1px solid #1A2535',
-            background: 'none', color: '#475569', cursor: 'pointer', fontSize: 13,
-          }}>
+        <div className="flex flex-wrap justify-end gap-2.5">
+          <Link
+            href="/profile"
+            className="inline-flex min-h-[44px] items-center rounded-lg border border-[#5E6B7D] bg-[#12161B] px-5 text-sm font-medium text-[#C4CCD6] transition-colors hover:bg-[#191F26] hover:text-[#F3F4F6]"
+          >
             Lihat Profil
-          </button>
-          <button onClick={handleSave} disabled={saving || !displayName.trim()} style={{
-            display: 'flex', alignItems: 'center', gap: 7,
-            padding: '10px 24px', borderRadius: 10, border: 'none',
-            background: saving || !displayName.trim() ? '#1A2535' : '#22D3EE',
-            color: saving || !displayName.trim() ? '#334155' : '#080F1C',
-            cursor: saving || !displayName.trim() ? 'not-allowed' : 'pointer',
-            fontSize: 13, fontWeight: 700, fontFamily: 'var(--font-geist-mono)',
-            transition: 'all .18s',
-          }}>
-            {saving
-              ? <><Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} /> Menyimpan...</>
-              : <><Save size={14} strokeWidth={2.5} /> Simpan Perubahan</>
-            }
+          </Link>
+
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={saving || !displayName.trim()}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#2DD4BF] px-5 font-mono text-sm font-bold text-[#080A0C] transition-colors hover:bg-[#5EEAD4] disabled:cursor-not-allowed disabled:bg-[#191F26] disabled:text-[#8E99A8]"
+          >
+            {saving ? (
+              <>
+                <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+                <span>Menyimpan...</span>
+              </>
+            ) : (
+              <>
+                <Save size={15} strokeWidth={2.5} aria-hidden="true" />
+                <span>Simpan Perubahan</span>
+              </>
+            )}
           </button>
         </div>
-      </div>
+      </main>
 
       {toast && <Toast msg={toast.msg} type={toast.type} />}
-
-      <style jsx>{`
-        @keyframes spin      { from { transform: rotate(0deg);   } to { transform: rotate(360deg); } }
-        @keyframes toast-up  { from { opacity: 0; transform: translateX(-50%) translateY(12px); }
-                               to   { opacity: 1; transform: translateX(-50%) translateY(0); } }
-      `}</style>
     </div>
   )
 }
