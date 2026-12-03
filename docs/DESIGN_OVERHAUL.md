@@ -2,7 +2,7 @@
 
 Dokumen ini menganalisa ulang desain UI/UX **SIRA (Socratic Interactive RPG Academy)** secara menyeluruh menggunakan kerangka kerja **antislop** (`antislop-ui`, `antislop-human`, `antislop-copywriting`, `antislop-code`, dan `antislop-pixel`) dalam mode **DURING** sebagai panduan sebelum dan selama implementasi ulang UI.
 
-> **Status Arah Desain (R-37)**: Repo belum memiliki `DESIGN.md` final. Bagian **Bagian 2: Proposed Design Direction** di bawah adalah kandidat arah visual yang perlu dikonfirmasi sebelum eksekusi kode UI dimulai.
+> **Status Arah Desain (R-37)**: Arah desain telah ditetapkan bersama pemilik proyek di [DESIGN.md](../DESIGN.md) dengan gaya **Clean Minimalist Documentation Terminal** dan dial `ENERGY 1 / RHYTHM 2 / MOTION 1`.
 >
 > **Status Pengukuran Piksel (`antislop-pixel`)**: Belum dijalankan pada hasil render langsung karena belum ada screenshot, rekaman layar, atau live link yang diberikan. Seluruh rasio kontras di bawah dihitung langsung dari token hex kode sumber menggunakan `contrast-check.py`.
 
@@ -111,42 +111,45 @@ Seluruh pasangan warna di bawah dicek langsung dari kode sumber menggunakan `con
 
 ---
 
-## Bagian 2: Proposed Design Direction (Kandidat `DESIGN.md`)
+## Bagian 2: Design Direction (Clean Minimalist Documentation Terminal)
 
 ### Design Read
-> Reading this as: **Coding learning web app & RPG progression platform** for **Indonesian students and self-taught programmers**, in a **Tactical Codebook HUD** style, dial **ENERGY 2 / RHYTHM 2 / MOTION 1**.
+> Reading this as: **Coding learning platform & RPG progression workspace** for **Indonesian developers and students**, in a **Clean Minimalist Documentation Terminal** style, dial **ENERGY 1 / RHYTHM 2 / MOTION 1**.
 
-### Identitas Visual yang Diusulkan
-Mengingat SIRA menggabungkan **code editor (IDE)** dan **peta petualangan RPG**, tema gelap tetap beralasan kuat secara fungsional (R-21: mencegah silau saat membaca kode lama di editor), namun harus meninggalkan tampilan *generic neon AI template*:
+Spesifikasi lengkap arah visual berada di [DESIGN.md](../DESIGN.md). Ringkasan keputusan kuncinya:
 
-1. **Konsep Motif Identitas ("Tactical Codebook HUD")**
-   - Surface matte yang solid dan tegas (bukan kaca buram di mana-mana, bukan orb melayang, bukan grid stok).
-   - Hirarki berbasis kontras permukaan (*tonal elevation*) + border crisp `1px`, bukan tumpukan `box-shadow` besar atau glow di setiap sudut.
-   - Warna region (`#22D3EE` Coastal, `#A78BFA` Highlands, `#F59E0B` Citadel) dipakai khusus untuk **wayfinding dan status progres**, bukan membanjiri seluruh elemen.
+### Identitas Visual yang Ditetapkan
+Mengingat SIRA menggabungkan **code editor (IDE)**, **materi instruksi teknis**, dan **peta progresi RPG**, tema gelap tetap beralasan kuat secara fungsional (R-21: keterbacaan kode dan kenyamanan sesi belajar panjang), tetapi bergerak ke arah **terminal dokumentasi yang bersih, tenang, dan minimalis**:
+
+1. **Konsep Motif Identitas ("Clean Minimalist Documentation Terminal")**
+   - Surface graphite/charcoal matte yang solid dan netral (tanpa biru-ungu neon, tanpa kaca buram berlapis, tanpa orb melayang, tanpa grid dekoratif).
+   - Hierarki berbasis kontras permukaan dan border hairline `1px`, bukan `box-shadow` besar atau glow di setiap komponen.
+   - Warna region (`#2DD4BF` Coastal, `#A78BFA` Highlands, `#F59E0B` Citadel) dipakai khusus untuk **wayfinding dan penanda status progres**, bukan membanjiri seluruh elemen.
 
 2. **Sistem Token Warna Terverifikasi WCAG AA (`contrast-check.py`)**
-   - **Surfaces (maksimal 3 level utama)**:
-     - `--bg-canvas`: `#0A101D` (dasar halaman)
-     - `--bg-surface`: `#111D35` (kartu, panel utama)
-     - `--bg-elevated`: `#182642` (hover, popover, elemen aktif)
-     - `--bg-inset`: `#070B14` (editor, terminal output, input field)
-     - `--border-subtle`: `#24344D` (pemisah struktural)
-   - **Teks (semua di atas `#0A101D` dan `#111D35` lolos >= 4.5:1)**:
-     - `--text-primary`: `#F1F5F9` (`16.63:1` di `#0D1526`)
-     - `--text-secondary`: `#CBD5E1` (`11.31:1` di `#111D35`)
-     - `--text-muted`: `#8A9BB2` (`5.92:1` di `#111D35`, `6.43:1` di `#0D1526`) — menggantikan seluruh hex `#1E2D42` sampai `#64748B` yang gagal WCAG.
+   - **Surfaces (netral, konsisten)**:
+     - `--bg-canvas`: `#0B0D10` (dasar halaman)
+     - `--bg-surface`: `#12161B` (kartu, panel utama)
+     - `--bg-elevated`: `#191F26` (hover, popover, elemen aktif)
+     - `--bg-inset`: `#080A0C` (editor, terminal output, input field)
+     - `--border-subtle`: `#262D37` (pemisah struktural)
+     - `--border-interactive`: `#5E6B7D` (`3.59:1` di `#0B0D10`, memenuhi batas non-text contrast `>= 3:1`)
+   - **Teks (semua lolos >= 4.5:1 di `#0B0D10` dan `#12161B`)**:
+     - `--text-primary`: `#F3F4F6` (`17.68:1` di `#0B0D10`, `16.50:1` di `#12161B`)
+     - `--text-secondary`: `#C4CCD6` (`12.00:1` di `#0B0D10`, `11.20:1` di `#12161B`)
+     - `--text-muted`: `#8E99A8` (`6.74:1` di `#0B0D10`, `6.29:1` di `#12161B`, `5.75:1` di `#191F26`), menggantikan seluruh hex `#1E2D42` sampai `#64748B` yang gagal WCAG.
    - **Core & Semantic Accents (R-29)**:
-     - Primary Brand Action: `#22D3EE` dengan teks `#070B14` (`10.61:1` di `#080F1C`)
-     - Region Coastal / Web: `#22D3EE` (`10.08:1` di `#0D1526`)
-     - Region Highlands / ML: `#A78BFA` (`6.70:1` di `#0D1526`)
-     - Region Citadel / CS: `#F59E0B` (`8.49:1` di `#0D1526`)
-     - Success: `#34D399` (`9.48:1` di `#0D1526`), Error: `#F87171` (`6.89:1` di `#1F0909`)
+     - Primary Accent: `#2DD4BF` (`10.45:1` di `#0B0D10`, teks tombol `#080A0C` = `10.65:1`)
+     - Region Coastal / Web: `#2DD4BF` (`9.76:1` di `#12161B`)
+     - Region Highlands / ML: `#A78BFA` (`6.67:1` di `#12161B`)
+     - Region Citadel / CS: `#F59E0B` (`8.46:1` di `#12161B`)
+     - Success: `#34D399` (`9.45:1` di `#12161B`), Error: `#F87171` (`6.68:1` di `#1B1113`)
 
 3. **Dose Caps & Tipografi (R-06, R-10, R-11, R-12, R-13, R-19)**
-   - **Tipografi**: `Inter` untuk UI prose, instruksi quest, dan label; `Geist Mono` hanya untuk angka EXP/level, judul navigasi/map RPG, dan badge kode; `JetBrains Mono` khusus untuk editor kode & terminal console. Hentikan `letterSpacing` lebar (`>0.12em`) pada label mikro biasa.
-   - **Glassmorphism**: hanya dipakai pada backdrop modal/drawer overlay (`1` elemen dalam satu waktu), tidak pada navbar/card/sidebar sekaligus.
-   - **Glow**: hanya diizinkan pada 1-2 titik fokus per layar (misalnya node quest aktif di peta Adventure atau tombol `Submit Quest`).
-   - **Motion (`MOTION 1`)**: hanya transisi hover/focus/tab yang fungsional dan cepat (`150ms-200ms`); matikan animasi berulang (`pulse-glow`, `ring-pulse`) pada elemen dekoratif, dan bungkus seluruh transisi dengan `prefers-reduced-motion: reduce`.
+   - **Tipografi**: `Inter` untuk UI prose, instruksi quest, dan label; `Geist Mono` hanya untuk angka EXP/level, judul map/navigasi pendek, dan badge kode; `JetBrains Mono` khusus untuk editor kode & terminal console. Hentikan `letterSpacing` lebar (`>0.12em`) pada label mikro biasa.
+   - **Glassmorphism**: maksimal 1 elemen (backdrop overlay modal/drawer saja). Navbar, kartu, dan sidebar solid matte.
+   - **Glow**: maksimal 1 elemen fokus per layar (node quest aktif di peta Adventure); tombol dan kartu lain duduk rata tanpa neon glow.
+   - **Motion (`MOTION 1`)**: hanya transisi hover/focus/tab yang fungsional dan cepat (`150ms`); matikan animasi berulang (`pulse-glow`, `ring-pulse`) pada elemen dekoratif, dan bungkus seluruh transisi dengan `prefers-reduced-motion: reduce`.
 
 ---
 
@@ -154,7 +157,7 @@ Mengingat SIRA menggabungkan **code editor (IDE)** dan **peta petualangan RPG**,
 
 ### Tahap A: Fondasi Design System & Aksesibilitas Global
 1. **Standarisasi Token di `app/globals.css` & `DESIGN.md`**
-   - Konsolidasikan warna surface, text (`--text-muted: #8A9BB2`), radius (`sm: 6px`, `md: 10px`, `lg: 14px`), dan focus ring global (`:focus-visible { outline: 2px solid #22D3EE; outline-offset: 2px; }`).
+   - Konsolidasikan warna surface (`#0B0D10`, `#12161B`, `#191F26`, `#080A0C`), text (`--text-muted: #8E99A8`), radius (`6px`, `8px`, `12px`), dan focus ring global (`:focus-visible { outline: 2px solid #2DD4BF; outline-offset: 2px; }`).
    - Tambahkan base rule cursor: tombol dan link enabled menggunakan `cursor: pointer`, disabled menggunakan `cursor: not-allowed` (R-39).
    - Tambahkan `@media (prefers-reduced-motion: reduce)` global untuk menghentikan animasi non-esensial.
 2. **Bersihkan Title & Metadata (R-02)**
@@ -162,13 +165,13 @@ Mengingat SIRA menggabungkan **code editor (IDE)** dan **peta petualangan RPG**,
 3. **Audit & Pembersihan `components/navigation/Navbar.tsx`**
    - Ubah logo dan profile pill dari `<div>` menjadi `<Link href="/adventure">` dan `<Link href="/profile">`.
    - Tambahkan `aria-label` pada tombol ikon Leaderboard (`"Leaderboard Global"`), Settings (`"Pengaturan Akun"`), dan tombol menu mobile (`aria-expanded`, `aria-controls`), serta tutup drawer mobile dengan tombol `Escape`.
-   - Naikkan warna item nav inaktif dari `#475569` ke `#8A9BB2` / `#94A3B8` agar lolos `4.5:1`.
+   - Naikkan warna item nav inaktif dari `#475569` ke `#8E99A8` / `#C4CCD6` agar lolos `4.5:1`.
 
 ### Tahap B: Perbaikan Per Halaman
 
 1. **Halaman Auth (`app/login/page.tsx`)**
    - Hapus orb mengambang berlebih, dot/grid background generik, dan footer fiktif `"SIRA v2.0 · NEURAL NETWORK"`.
-   - Perbaiki seluruh label, placeholder, dan teks `"ATAU"` agar minimal memakai `#8A9BB2` / `#94A3B8`.
+   - Perbaiki seluruh label, placeholder, dan teks `"ATAU"` agar minimal memakai `#8E99A8` / `#C4CCD6`.
    - **Tangani Dead Controls (R-26)**:
      - Sambungkan `"Lupa password?"` ke alur `supabase.auth.resetPasswordForEmail()` dengan feedback inline yang jelas, atau sembunyikan sampai siap.
      - Sambungkan tombol `"GitHub"` ke `/api/auth/oauth/github` jika provider aktif di Supabase, atau hapus tombolnya agar tidak menjadi tombol mati.
@@ -180,7 +183,7 @@ Mengingat SIRA menggabungkan **code editor (IDE)** dan **peta petualangan RPG**,
      - Ubah grid `repeat(3, 1fr)` menjadi responsif (`grid-cols-1 md:grid-cols-3`) agar tidak terpotong di mobile.
      - Ubah `HeroCard` dari `<div onClick>` menjadi `<button type="button">` atau `<fieldset>` radio card dengan `aria-pressed` / `checked` dan focus ring terlihat.
      - Hapus label `"LANGKAH 1 DARI 1 — PILIH HERO CLASS"` beserta dot dekoratifnya; biarkan headline langsung menjelaskan tugasnya.
-     - Naikkan seluruh label `#1E2D42` dan `#3D5068` (`SKILL`, `RADAR`, `KESULITAN`, deskripsi, `ComparisonTable`) ke `#8A9BB2` / `#CBD5E1`.
+     - Naikkan seluruh label `#1E2D42` dan `#3D5068` (`SKILL`, `RADAR`, `KESULITAN`, deskripsi, `ComparisonTable`) ke `#8E99A8` / `#C4CCD6`.
 
 3. **Halaman Adventure Map (`app/adventure/page.tsx`)**
    - Pertahankan **SVG Zigzag Map** dan hilangkan orb/dot animasi dekoratif berulang di header panel.
@@ -190,21 +193,21 @@ Mengingat SIRA menggabungkan **code editor (IDE)** dan **peta petualangan RPG**,
 
 4. **Quest Editor (`app/adventure/[region]/[quest]/QuestEditorClient.tsx`)**
    - Terapkan font `--font-inter` untuk instruksi/UI dan `--font-jetbrains-mono` untuk kode/console.
-   - Naikkan warna teks instruksi, `story_intro`, label `Output yang Diharapkan`, `Hadiah EXP`, dan body feedback dari `#3A4F6A` / `#5C7CA0` ke `#CBD5E1` / `#94A3B8`.
+   - Naikkan warna teks instruksi, `story_intro`, label `Output yang Diharapkan`, `Hadiah EXP`, dan body feedback dari `#3A4F6A` / `#5C7CA0` ke `#C4CCD6` / `#8E99A8`.
    - Ganti emoji literal (`⚡`, `💡`, `▶`) pada JSX dengan ikon Lucide (`Zap`, `Lightbulb`, `Play`) + `aria-hidden="true"`.
    - Hilangkan `—` pada `passed_dirty` feedback di `submit/route.ts`.
    - Tambahkan layout responsif untuk layar kecil (`< 900px`): tab switcher antara **Instruksi**, **Editor**, dan **Output** agar editor tetap luas dan tap target minimal `44px`.
 
 5. **Workshop (`app/workshop/page.tsx`)**
    - Ganti emoji/simbol dan em dash (`— ERROR`, `— belum disimpan`) dengan label bersih (`ERROR`, `Belum disimpan`).
-   - Naikkan kontras status bar (`Pyodide siap`, `Ctrl+Enter`, `OUTPUT`, `CONSOLE`) dari `#334155`/`#263348` ke `#8A9BB2`.
+   - Naikkan kontras status bar (`Pyodide siap`, `Ctrl+Enter`, `OUTPUT`, `CONSOLE`) dari `#334155`/`#263348` ke `#8E99A8`.
    - Ubah `SaveModal` dan `ProjectsDrawer` agar mendukung `Escape`, `aria-modal="true"`, `role="dialog"`, dan fokus awal yang benar; tampilkan pesan error + tombol retry di `ProjectsDrawer` jika fetch gagal.
    - Ubah toggle `Auto` dan `Project Publik` menjadi `<button role="switch" aria-checked={...}>`.
    - Tambahkan tab responsif di mobile untuk berpindah antara **Editor** dan **Preview/Console**.
 
 6. **Community, Leaderboard, Profile, & Settings**
-   - **`app/community/page.tsx`**: ubah `CommunityCard` menjadi semantik interaktif yang keyboard-accessible, hapus `borderLeft` dekoratif atau ubah menjadi badge teks tipe komunitas (`Squad` / `Sekolah`), tambahkan `Escape` & `role="dialog"` pada modal, perbaiki kontras `#334155`/`#475569`.
-   - **`app/leaderboard/page.tsx`**: ubah `EntryRow` menjadi `<Link href="/profile/...">` atau `<button>`, perbaiki kontras label `#263348` / `#334155`.
+   - **`app/community/page.tsx`**: ubah `CommunityCard` menjadi semantik interaktif yang keyboard-accessible, hapus `borderLeft` dekoratif atau ubah menjadi badge teks tipe komunitas (`Squad` / `Sekolah`), tambahkan `Escape` & `role="dialog"` pada modal, perbaiki kontras `#334155`/`#475569` ke `#8E99A8`.
+   - **`app/leaderboard/page.tsx`**: ubah `EntryRow` menjadi `<Link href="/profile/...">` atau `<button>`, perbaiki kontras label `#263348` / `#334155` ke `#8E99A8`.
    - **`app/profile/[username]/ProfileClient.tsx`**:
      - Hilangkan duplikasi 6 kartu statistik (pertahankan di ringkasan header atau di sidebar, tidak keduanya).
      - Perbaiki bug hitung sisa EXP (`Math.max(0, (lvProg?.neededExp ?? 500) - (lvProg?.currentExp ?? 0))`).
