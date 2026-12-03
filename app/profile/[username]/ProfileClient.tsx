@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
+import React, { useState, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
 import { formatExp } from '@/lib/utils/format'
 import { getLevelProgress } from '@/lib/utils/level'
@@ -51,9 +51,10 @@ function XPBar({ pct, color }: { pct: number; color: string }) {
   )
 }
 
+const emptySubscribe = () => () => {}
+
 function Heatmap({ streaks, color }: { streaks: StreakDay[]; color: string }) {
-  const [mounted, setMounted] = useState(false)
-  useEffect(() => { setMounted(true) }, [])
+  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false)
 
   const bg = (n: number) =>
     n === 0 ? '#131F33' : n === 1 ? `${color}33` : n <= 3 ? `${color}66` : color

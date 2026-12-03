@@ -1,17 +1,15 @@
 import { NextRequest } from 'next/server'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { ok, badRequest, unauthorized, serverError } from '@/lib/api/response'
-import { getAuthUser, parseBody } from '@/lib/api/auth'
+import { ok, badRequest, serverError } from '@/lib/api/response'
+import { getAuthUser, parseValidatedBody } from '@/lib/api/auth'
+import { featuredBadgeSchema } from '@/lib/validation/schemas'
 
 export async function PATCH(request: NextRequest) {
   const { user, error: authError } = await getAuthUser()
   if (authError) return authError
 
-  const { body, error: parseError } = await parseBody<{
-    user_badge_id: string
-    is_featured:   boolean
-  }>(request)
-  if (parseError || !body) return badRequest('Body tidak valid')
+  const { data: body, errorResponse } = await parseValidatedBody(request, featuredBadgeSchema)
+  if (errorResponse || !body) return errorResponse!
 
   const supabase = await createSupabaseServerClient()
 

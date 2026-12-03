@@ -1,23 +1,15 @@
 import { NextRequest } from 'next/server'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { badRequest, ok, unauthorized, serverError } from '@/lib/api/response'
-import { parseBody, getAuthUser } from '@/lib/api/auth'
-
-interface HeroClassBody {
-  hero_class: 'logic_warrior' | 'web_mage' | 'data_ranger'
-}
+import { ok, serverError } from '@/lib/api/response'
+import { getAuthUser, parseValidatedBody } from '@/lib/api/auth'
+import { heroClassSchema } from '@/lib/validation/schemas'
 
 export async function POST(request: NextRequest) {
   const { user, error: authError } = await getAuthUser()
   if (authError) return authError
 
-  const { body, error: parseError } = await parseBody<HeroClassBody>(request)
-  if (parseError || !body) return badRequest(parseError ?? 'Body tidak valid')
-
-  const validClasses = ['logic_warrior', 'web_mage', 'data_ranger']
-  if (!validClasses.includes(body.hero_class)) {
-    return badRequest('Hero class tidak valid')
-  }
+  const { data: body, errorResponse } = await parseValidatedBody(request, heroClassSchema)
+  if (errorResponse || !body) return errorResponse!
 
   const supabase = await createSupabaseServerClient()
 

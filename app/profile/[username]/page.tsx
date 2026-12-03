@@ -18,6 +18,12 @@ export async function generateMetadata({ params }: { params: Promise<{ username:
   }
 }
 
+function getOneYearAgoDate(): string {
+  const d = new Date()
+  d.setFullYear(d.getFullYear() - 1)
+  return d.toISOString().split('T')[0]
+}
+
 export default async function ProfilePage({ params }: { params: Promise<{ username: string }> }) {
   const { username } = await params
   const supabase     = await createSupabaseServerClient()
@@ -51,7 +57,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
       .from('streaks')
       .select('activity_date, quests_done, exp_earned')
       .eq('user_id', profile.id)
-      .gte('activity_date', new Date(Date.now() - 365 * 86400000).toISOString().split('T')[0])
+      .gte('activity_date', getOneYearAgoDate())
       .order('activity_date', { ascending: true }),
 
     supabase

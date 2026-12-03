@@ -1,7 +1,8 @@
 import { NextRequest } from 'next/server'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { ok, badRequest, serverError } from '@/lib/api/response'
-import { getAuthUser } from '@/lib/api/auth'
+import { getAuthUser, parseValidatedBody } from '@/lib/api/auth'
+import { createWorkshopProjectSchema } from '@/lib/validation/schemas'
 
 export async function GET() {
   const { user, error: authError } = await getAuthUser()
@@ -22,12 +23,8 @@ export async function POST(request: NextRequest) {
   const { user, error: authError } = await getAuthUser()
   if (authError) return authError
 
-  let body: { title: string; description?: string; html: string; css: string; js: string; is_public?: boolean }
-  try { body = await request.json() }
-  catch { return badRequest('Body tidak valid') }
-
-  if (!body.title?.trim()) return badRequest('Judul project wajib diisi')
-  if (body.title.length > 80) return badRequest('Judul maksimal 80 karakter')
+  const { data: body, errorResponse } = await parseValidatedBody(request, createWorkshopProjectSchema)
+  if (errorResponse || !body) return errorResponse!
 
   const supabase = await createSupabaseServerClient()
 
@@ -41,13 +38,13 @@ export async function POST(request: NextRequest) {
   const { data, error } = await supabase
     .from('workshop_projects')
     .insert({
-      user_id:     user!.id,
-      title:       body.title.trim(),
-      description: body.description?.trim() || null,
-      html_code:   body.html,
-      css_code:    body.css,
-      js_code:     body.js,
-      is_public:   body.is_public ?? false,
+      user_id: user!.id,
+      title: body.title,
+      description: body.description || null,
+      html_code: body.html,
+      css_code: body.css,
+      js_code: body.js,
+      is_public: body.is_public,
     })
     .select('id, title, created_at')
     .single()

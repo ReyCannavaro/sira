@@ -1,5 +1,24 @@
 import type { NextConfig } from "next";
+import type { RemotePattern } from "next/dist/shared/lib/image-config";
 import path from "path";
+
+function getSupabaseRemotePattern(): RemotePattern[] {
+  const rawUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!rawUrl) return [];
+  try {
+    const parsed = new URL(rawUrl);
+    return [
+      {
+        protocol: parsed.protocol === "http:" ? "http" : "https",
+        hostname: parsed.hostname,
+        port: parsed.port || "",
+        pathname: "/storage/v1/object/public/**",
+      },
+    ];
+  } catch {
+    return [];
+  }
+}
 
 const nextConfig: NextConfig = {
   serverExternalPackages: ["quickjs-emscripten", "pyodide"],
@@ -13,16 +32,7 @@ const nextConfig: NextConfig = {
 
   images: {
     remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "ifzbqjqfhyeqgyifydrk.supabase.co",
-        port: "",
-        pathname: "/storage/v1/object/public/**",
-      },
-      {
-        protocol: "https",
-        hostname: "via.placeholder.com",
-      },
+      ...getSupabaseRemotePattern(),
       {
         protocol: "https",
         hostname: "lh3.googleusercontent.com",
@@ -36,9 +46,9 @@ const nextConfig: NextConfig = {
       {
         source: "/(.*)",
         headers: [
-          { key: "X-Frame-Options",           value: "DENY" },
-          { key: "X-Content-Type-Options",     value: "nosniff" },
-          { key: "Referrer-Policy",            value: "strict-origin-when-cross-origin" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
         ],
       },
     ];

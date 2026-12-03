@@ -2,6 +2,8 @@ import { NextRequest } from 'next/server'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { ok, badRequest, unauthorized, serverError } from '@/lib/api/response'
+import { parseValidatedBody } from '@/lib/api/auth'
+import { questSubmitSchema } from '@/lib/validation/schemas'
 import {
   analyzeCleanCode,
   validateQuestSubmission,
@@ -10,9 +12,7 @@ import {
 } from '@/lib/sandbox'
 import { generateSocraticFeedback, type AttemptFeedbackStatus } from '@/lib/ai/socratic'
 
-const MAX_CODE_LENGTH = 50_000
-
-async function updateStreak(
+async function updateStreakFallback(
   admin: ReturnType<typeof createSupabaseAdminClient>,
   userId: string,
   exp: number,
@@ -59,50 +59,45 @@ async function updateStreak(
   return { currentStreak: streak, longestStreak: longest }
 }
 
+interface CompletionRpcRow {
+  new_total_exp: number
+  new_level: number
+  old_level: number
+  leveled_up: boolean
+  current_streak: number
+  longest_streak: number
+}
+
 export async function POST(request: NextRequest) {
   const supabase = await createSupabaseServerClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return unauthorized()
   const admin = createSupabaseAdminClient()
 
-  const body = await request.json().catch(() => null)
-  if (!body || typeof body !== 'object') return badRequest('Body tidak valid')
+  const { data: body, errorResponse } = await parseValidatedBody(request, questSubmitSchema)
+  if (errorResponse || !body) return errorResponse!
 
-  const { quest_id, submitted_code, hints_used_count = 0, duration_sec = 0 } = body as {
-    quest_id?: unknown
-    submitted_code?: unknown
-    hints_used_count?: unknown
-    duration_sec?: unknown
-  }
-
-  if (typeof quest_id !== 'string' || !quest_id.trim()) {
-    return badRequest('quest_id wajib diisi')
-  }
-  if (typeof submitted_code !== 'string' || !submitted_code.trim()) {
-    return badRequest('submitted_code wajib diisi')
-  }
-  if (submitted_code.length > MAX_CODE_LENGTH) {
-    return badRequest('Kode melebihi batas maksimal 50.000 karakter')
-  }
-
-  const hintsUsed = typeof hints_used_count === 'number' && hints_used_count >= 0 ? Math.floor(hints_used_count) : 0
-  const durationSec = typeof duration_sec === 'number' && duration_sec >= 0 ? Math.floor(duration_sec) : 0
+  const { quest_id, submitted_code, hints_used_count, duration_sec } = body
 
   const { data: quest } = await admin
     .from('quests')
-    .select('title, instructions, exp_reward, language, validator_code')
+    .select('title, instructions, exp_reward, language, validator_code, region:regions(learning_path)')
     .eq('id', quest_id)
     .single()
   if (!quest) return badRequest('Quest tidak ditemukan')
 
-  const q = quest as {
+  type QuestRow = {
     title: string | null
     instructions: string | null
     exp_reward: number
     language: string
     validator_code: string | null
+    region: { learning_path: string } | { learning_path: string }[] | null
   }
+  const q = quest as unknown as QuestRow
   const language: SandboxLanguage = q.language === 'python' ? 'python' : 'javascript'
+  const regionObj = Array.isArray(q.region) ? q.region[0] : q.region
+  const learningPath = regionObj?.learning_path ?? 'web_dev'
 
   const { data: priorPassed } = await supabase
     .from('quest_attempts')
@@ -160,9 +155,10 @@ export async function POST(request: NextRequest) {
   const baseReward = q.exp_reward ?? 100
   let expEarned = 0
   if (passed) {
-    if (isFirstPass) expEarned = hintsUsed === 0 ? baseReward * 2 : baseReward
+    if (isFirstPass) expEarned = hints_used_count === 0 ? baseReward * 2 : baseReward
     if (cleanCodeScore >= 80 && !hasCleanBefore) expEarned += 25
   }
+  const speedScore = Math.max(0, 100 - Math.floor(duration_sec / 60) * 5)
 
   const { data: attempt, error: insertError } = await supabase
     .from('quest_attempts')
@@ -173,14 +169,14 @@ export async function POST(request: NextRequest) {
       status: attemptStatus,
       correctness_score: vr.score,
       efficiency_score: cleanCodeScore,
-      speed_score: Math.max(0, 100 - Math.floor(durationSec / 60) * 5),
+      speed_score: speedScore,
       final_score: passed ? Math.round((vr.score + cleanCodeScore) / 2) : 0,
       exp_earned: expEarned,
-      hints_used_count: hintsUsed,
+      hints_used_count,
       is_first_pass: isFirstPass && passed,
       execution_output: vr.results[0]?.actual ?? '',
       socratic_feedback: socraticText,
-      attempt_duration_sec: durationSec,
+      attempt_duration_sec: duration_sec,
     })
     .select('id')
     .single()
@@ -194,48 +190,65 @@ export async function POST(request: NextRequest) {
   let oldLevel = 1
   let newTotalExp = 0
   let currentStreak = 0
-  let longestStreak = 0
   let leveledUp = false
 
   if (passed) {
-    const { data: stats } = await admin
-      .from('user_stats')
-      .select('total_exp,current_level,weekly_exp,quests_completed,clean_code_avg,hints_used_total,current_streak,longest_streak')
-      .eq('user_id', user.id)
-      .single()
+    const { data: rpcRows, error: rpcError } = await admin.rpc('record_quest_completion', {
+      p_user_id: user.id,
+      p_exp_earned: expEarned,
+      p_is_first_pass: isFirstPass,
+      p_clean_code_score: cleanCodeScore,
+      p_speed_score: speedScore,
+      p_hints_used: hints_used_count,
+      p_learning_path: learningPath,
+    })
 
-    const s = (stats as Record<string, number> | null) ?? {
-      total_exp: 0, current_level: 1, weekly_exp: 0,
-      quests_completed: 0, clean_code_avg: 0,
-      hints_used_total: 0, current_streak: 0, longest_streak: 0,
+    const rpcRow = Array.isArray(rpcRows) ? (rpcRows[0] as CompletionRpcRow | undefined) : undefined
+    if (!rpcError && rpcRow) {
+      newTotalExp = rpcRow.new_total_exp
+      newLevel = rpcRow.new_level
+      oldLevel = rpcRow.old_level
+      leveledUp = rpcRow.leveled_up
+      currentStreak = rpcRow.current_streak
+    } else {
+      const { data: stats } = await admin
+        .from('user_stats')
+        .select('total_exp,current_level,weekly_exp,quests_completed,clean_code_avg,hints_used_total,current_streak,longest_streak')
+        .eq('user_id', user.id)
+        .single()
+
+      const s = (stats as Record<string, number> | null) ?? {
+        total_exp: 0, current_level: 1, weekly_exp: 0,
+        quests_completed: 0, clean_code_avg: 0,
+        hints_used_total: 0, current_streak: 0, longest_streak: 0,
+      }
+
+      oldLevel = s.current_level ?? 1
+      newTotalExp = (s.total_exp ?? 0) + expEarned
+      newLevel = Math.floor(1 + Math.sqrt(newTotalExp / 500))
+      leveledUp = newLevel > oldLevel
+
+      const nc = isFirstPass ? (s.quests_completed ?? 0) + 1 : (s.quests_completed ?? 0)
+      const newAvg = isFirstPass
+        ? (((s.clean_code_avg ?? 0) * (Math.max(nc, 1) - 1)) + cleanCodeScore) / Math.max(nc, 1)
+        : (s.clean_code_avg ?? 0)
+
+      const streak = await updateStreakFallback(admin, user.id, expEarned, isFirstPass)
+      currentStreak = streak.currentStreak
+
+      await admin.from('user_stats').upsert({
+        user_id: user.id,
+        total_exp: newTotalExp,
+        current_level: newLevel,
+        weekly_exp: (s.weekly_exp ?? 0) + expEarned,
+        quests_completed: nc,
+        clean_code_avg: Math.round(newAvg * 100) / 100,
+        hints_used_total: (s.hints_used_total ?? 0) + hints_used_count,
+        last_active_date: new Date().toISOString().split('T')[0],
+        current_streak: currentStreak,
+        longest_streak: streak.longestStreak,
+      }, { onConflict: 'user_id' })
     }
-
-    oldLevel = s.current_level ?? 1
-    newTotalExp = (s.total_exp ?? 0) + expEarned
-    newLevel = Math.floor(1 + Math.sqrt(newTotalExp / 500))
-    leveledUp = newLevel > oldLevel
-
-    const nc = isFirstPass ? (s.quests_completed ?? 0) + 1 : (s.quests_completed ?? 0)
-    const newAvg = isFirstPass
-      ? (((s.clean_code_avg ?? 0) * (Math.max(nc, 1) - 1)) + cleanCodeScore) / Math.max(nc, 1)
-      : (s.clean_code_avg ?? 0)
-
-    const streak = await updateStreak(admin, user.id, expEarned, isFirstPass)
-    currentStreak = streak.currentStreak
-    longestStreak = streak.longestStreak
-
-    await admin.from('user_stats').upsert({
-      user_id: user.id,
-      total_exp: newTotalExp,
-      current_level: newLevel,
-      weekly_exp: (s.weekly_exp ?? 0) + expEarned,
-      quests_completed: nc,
-      clean_code_avg: Math.round(newAvg * 100) / 100,
-      hints_used_total: (s.hints_used_total ?? 0) + hintsUsed,
-      last_active_date: new Date().toISOString().split('T')[0],
-      current_streak: currentStreak,
-      longest_streak: longestStreak,
-    }, { onConflict: 'user_id' })
   }
 
   return ok({

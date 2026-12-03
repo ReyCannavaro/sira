@@ -1,23 +1,17 @@
 import { NextRequest } from 'next/server'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { badRequest, ok, unauthorized, serverError } from '@/lib/api/response'
-import { parseBody } from '@/lib/api/auth'
-
-interface LoginBody {
-  email:    string
-  password: string
-}
+import { ok, unauthorized, serverError } from '@/lib/api/response'
+import { parseValidatedBody } from '@/lib/api/auth'
+import { loginSchema } from '@/lib/validation/schemas'
 
 export async function POST(request: NextRequest) {
-  const { body, error: parseError } = await parseBody<LoginBody>(request)
-  if (parseError || !body) return badRequest(parseError ?? 'Body tidak valid')
-
-  if (!body.email || !body.password) return badRequest('Email dan password wajib diisi')
+  const { data: body, errorResponse } = await parseValidatedBody(request, loginSchema)
+  if (errorResponse || !body) return errorResponse!
 
   const supabase = await createSupabaseServerClient()
 
   const { data, error: signInError } = await supabase.auth.signInWithPassword({
-    email:    body.email.toLowerCase().trim(),
+    email: body.email.toLowerCase(),
     password: body.password,
   })
 
@@ -53,9 +47,9 @@ export async function POST(request: NextRequest) {
   return ok({
     user: { id: data.user.id, email: data.user.email, ...profile },
     session: {
-      access_token:  data.session.access_token,
+      access_token: data.session.access_token,
       refresh_token: data.session.refresh_token,
-      expires_at:    data.session.expires_at,
+      expires_at: data.session.expires_at,
     },
   }, 'Login berhasil')
 }

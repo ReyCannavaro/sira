@@ -1,7 +1,8 @@
 import { NextRequest } from 'next/server'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { ok, badRequest, notFound, serverError } from '@/lib/api/response'
-import { getAuthUser } from '@/lib/api/auth'
+import { ok, notFound, serverError } from '@/lib/api/response'
+import { getAuthUser, parseValidatedBody } from '@/lib/api/auth'
+import { updateWorkshopProjectSchema } from '@/lib/validation/schemas'
 
 export async function GET(_: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -26,9 +27,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const { user, error: authError } = await getAuthUser()
   if (authError) return authError
 
-  let body: { title?: string; description?: string; html?: string; css?: string; js?: string; is_public?: boolean }
-  try { body = await request.json() }
-  catch { return badRequest('Body tidak valid') }
+  const { data: body, errorResponse } = await parseValidatedBody(request, updateWorkshopProjectSchema)
+  if (errorResponse || !body) return errorResponse!
 
   const supabase = await createSupabaseServerClient()
 
@@ -38,16 +38,15 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     .eq('id', id)
     .single()
 
-  if (!existing) return notFound('Project tidak ditemukan.')
-  if (existing.user_id !== user!.id) return notFound('Project tidak ditemukan.')
+  if (!existing || existing.user_id !== user!.id) return notFound('Project tidak ditemukan.')
 
   const updates: Record<string, unknown> = { updated_at: new Date().toISOString() }
-  if (body.title       !== undefined) updates.title       = body.title.trim()
-  if (body.description !== undefined) updates.description = body.description?.trim() || null
-  if (body.html        !== undefined) updates.html_code   = body.html
-  if (body.css         !== undefined) updates.css_code    = body.css
-  if (body.js          !== undefined) updates.js_code     = body.js
-  if (body.is_public   !== undefined) updates.is_public   = body.is_public
+  if (body.title !== undefined) updates.title = body.title
+  if (body.description !== undefined) updates.description = body.description || null
+  if (body.html !== undefined) updates.html_code = body.html
+  if (body.css !== undefined) updates.css_code = body.css
+  if (body.js !== undefined) updates.js_code = body.js
+  if (body.is_public !== undefined) updates.is_public = body.is_public
 
   const { error } = await supabase
     .from('workshop_projects')

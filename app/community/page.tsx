@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Shield, GraduationCap, Key, Users, Plus, Crown, Hash, Zap, Lock } from 'lucide-react'
 import Navbar from '@/components/navigation/Navbar'
@@ -392,7 +392,7 @@ export default function CommunityPage() {
   const [loading,     setLoading]     = useState(true)
   const [modal,       setModal]       = useState<null | 'join' | 'squad' | 'school'>(null)
 
-  const load = async () => {
+  const load = useCallback(async () => {
     const sb = createSupabaseBrowserClient()
     const { data: { user } } = await sb.auth.getUser()
     if (!user) { router.push('/login'); return }
@@ -406,9 +406,12 @@ export default function CommunityPage() {
     const commData = await commRes.json()
     setMemberships(commData.data ?? [])
     setLoading(false)
-  }
+  }, [router])
 
-  useEffect(() => { load() }, [])
+  useEffect(() => {
+    const timer = setTimeout(() => { void load() }, 0)
+    return () => clearTimeout(timer)
+  }, [load])
 
   const userLevel = stats?.current_level ?? 1
   const squads    = memberships.filter(m => m.community?.type === 'squad')

@@ -1,9 +1,11 @@
 import { NextRequest } from 'next/server'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { badRequest, ok, forbidden, serverError } from '@/lib/api/response'
-import { getAuthUser, parseBody } from '@/lib/api/auth'
+import { getAuthUser, parseValidatedBody } from '@/lib/api/auth'
 import { calculateLevel } from '@/lib/utils/level'
-import type { CommunityType, CreateCommunityRequest } from '@/types'
+import { createCommunitySchema } from '@/lib/validation/schemas'
+import type { CommunityType } from '@/types'
+
 export async function GET() {
   const { user, error: authError } = await getAuthUser()
   if (authError) return authError
@@ -31,12 +33,8 @@ export async function POST(request: NextRequest) {
   const { user, error: authError } = await getAuthUser()
   if (authError) return authError
 
-  const { body, error: parseError } = await parseBody<CreateCommunityRequest>(request)
-  if (parseError || !body) return badRequest(parseError ?? 'Body tidak valid')
-
-  if (!body.name?.trim())    return badRequest('Nama komunitas wajib diisi')
-  if (body.name.length > 60) return badRequest('Nama komunitas maksimal 60 karakter')
-  if (!['squad', 'school'].includes(body.type)) return badRequest('Tipe komunitas tidak valid')
+  const { data: body, errorResponse } = await parseValidatedBody(request, createCommunitySchema)
+  if (errorResponse || !body) return errorResponse!
 
   const supabase = await createSupabaseServerClient()
 
@@ -47,10 +45,12 @@ export async function POST(request: NextRequest) {
     .single()
 
   const userLevel = stats?.current_level ?? calculateLevel(stats?.total_exp ?? 0)
-  const minLevel  = body.type === 'school' ? 25 : 15
+  const minLevel = body.type === 'school' ? 25 : 15
 
   if (userLevel < minLevel) {
-    return forbidden(`Kamu perlu Level ${minLevel} untuk membuat komunitas ${body.type === 'school' ? 'Sekolah' : 'Squad'}. Level kamu saat ini: ${userLevel}.`)
+    return forbidden(
+      `Kamu perlu Level ${minLevel} untuk membuat komunitas ${body.type === 'school' ? 'Sekolah' : 'Squad'}. Level kamu saat ini: ${userLevel}.`
+    )
   }
 
   const { count } = await supabase
@@ -65,12 +65,12 @@ export async function POST(request: NextRequest) {
   const { data: community, error: createError } = await supabase
     .from('communities')
     .insert({
-      owner_id:    user!.id,
-      name:        body.name.trim(),
-      description: body.description?.trim() ?? null,
-      type:        body.type as CommunityType,
-      is_public:   body.is_public ?? (body.type === 'squad'),
-      focus_topic: body.focus_topic?.trim() ?? null,
+      owner_id: user!.id,
+      name: body.name,
+      description: body.description || null,
+      type: body.type as CommunityType,
+      is_public: body.is_public ?? (body.type === 'squad'),
+      focus_topic: body.focus_topic || null,
     })
     .select()
     .single()
@@ -79,8 +79,8 @@ export async function POST(request: NextRequest) {
 
   await supabase.from('community_members').insert({
     community_id: community.id,
-    user_id:      user!.id,
-    role:         'leader',
+    user_id: user!.id,
+    role: 'leader',
   })
 
   await supabase.from('communities').update({ member_count: 1 }).eq('id', community.id)

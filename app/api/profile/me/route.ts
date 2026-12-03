@@ -1,7 +1,8 @@
 import { NextRequest } from 'next/server'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { badRequest, ok, unauthorized, serverError } from '@/lib/api/response'
-import { getAuthUser, parseBody } from '@/lib/api/auth'
+import { ok, serverError } from '@/lib/api/response'
+import { getAuthUser, parseValidatedBody } from '@/lib/api/auth'
+import { updateProfileSchema } from '@/lib/validation/schemas'
 
 export async function GET() {
   const { user, error: authError } = await getAuthUser()
@@ -37,26 +38,16 @@ export async function PATCH(request: NextRequest) {
   const { user, error: authError } = await getAuthUser()
   if (authError) return authError
 
-  const { body, error: parseError } = await parseBody<{
-    display_name?: string
-    bio?:          string
-    avatar_url?:   string
-    is_public?:    boolean
-  }>(request)
-  if (parseError || !body) return badRequest(parseError ?? 'Body tidak valid')
+  const { data: body, errorResponse } = await parseValidatedBody(request, updateProfileSchema)
+  if (errorResponse || !body) return errorResponse!
 
-  const allowed: Record<string, unknown> = {}
-  if (body.display_name !== undefined) {
-    if (!body.display_name.trim()) return badRequest('Display name tidak boleh kosong')
-    allowed.display_name = body.display_name.trim()
+  const allowed: Record<string, unknown> = {
+    updated_at: new Date().toISOString(),
   }
-  if (body.bio !== undefined) {
-    if (body.bio.length > 280) return badRequest('Bio maksimal 280 karakter')
-    allowed.bio = body.bio.trim() || null
-  }
-  if (body.avatar_url  !== undefined) allowed.avatar_url  = body.avatar_url
-  if (body.is_public   !== undefined) allowed.is_public   = body.is_public
-  allowed.updated_at = new Date().toISOString()
+  if (body.display_name !== undefined) allowed.display_name = body.display_name
+  if (body.bio !== undefined) allowed.bio = body.bio || null
+  if (body.avatar_url !== undefined) allowed.avatar_url = body.avatar_url
+  if (body.is_public !== undefined) allowed.is_public = body.is_public
 
   const supabase = await createSupabaseServerClient()
   const { error } = await supabase.from('profiles').update(allowed).eq('id', user!.id)
