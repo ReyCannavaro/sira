@@ -166,8 +166,8 @@ Fokus fase ini adalah memastikan proyek mudah diverifikasi, aman saat refactor, 
 - [x] **P0**: Perbaiki shadowing `loadPyodide` di `public/pyodide-worker.js` + aktifkan Run Python di quest
 - [x] **P0**: Perketat `iframe` sandbox Workshop, MIME upload avatar, & validasi `redirect_to` OAuth
 - [x] **P0**: Tutup celah `+25 EXP` farming, fix streak accumulation, & fix unique `quest_id` pada badge region
-- [ ] **P1**: Implementasi Socratic AI Tutor (LLM + prompt pedagogis + fallback + rate limit)
-- [ ] **P1**: Ganti `exec`/`vm` di server dengan isolated execution sandbox + analyzer clean code Python
+- [x] **P1**: Implementasi Socratic AI Tutor (LLM + prompt pedagogis + fallback + rate limit)
+- [x] **P1**: Ganti `exec`/`vm` di server dengan isolated execution sandbox + analyzer clean code Python
 - [ ] **P2**: Pindahkan mutasi stats/streak/community ke PostgreSQL RPC atomik + weekly reset job
 - [ ] **P2**: Terapkan validasi `zod` di seluruh API routes & validasi `env`
 - [ ] **P2**: Refactor halaman besar ke `components/*`, optimasi `proxy.ts`, & ubah `/adventure` ke Server Component

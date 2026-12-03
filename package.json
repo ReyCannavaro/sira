@@ -23,6 +23,8 @@
     "framer-motion": "^12.38.0",
     "lucide-react": "^0.577.0",
     "next": "16.2.0",
+    "pyodide": "^314.0.8",
+    "quickjs-emscripten": "^0.32.0",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "react-hook-form": "^7.71.2",

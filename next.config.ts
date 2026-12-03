@@ -2,6 +2,11 @@ import type { NextConfig } from "next";
 import path from "path";
 
 const nextConfig: NextConfig = {
+  serverExternalPackages: ["quickjs-emscripten", "pyodide"],
+  outputFileTracingIncludes: {
+    "/api/quests/**": ["./lib/sandbox/python-worker.mjs"],
+  },
+
   turbopack: {
     root: path.resolve(__dirname),
   },

@@ -2,189 +2,15 @@ import { NextRequest } from 'next/server'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { ok, badRequest, unauthorized, serverError } from '@/lib/api/response'
-import vm from 'vm'
-import { exec } from 'child_process'
-import { promisify } from 'util'
-import { writeFile, unlink } from 'fs/promises'
-import { tmpdir } from 'os'
-import { join } from 'path'
-import { randomBytes } from 'crypto'
+import {
+  analyzeCleanCode,
+  validateQuestSubmission,
+  type SandboxLanguage,
+  type ValidatorResult,
+} from '@/lib/sandbox'
+import { generateSocraticFeedback, type AttemptFeedbackStatus } from '@/lib/ai/socratic'
 
-const execAsync = promisify(exec)
-
-interface TestResult {
-  passed: boolean
-  input: string
-  actual: string
-  expected: string
-  error?: string
-}
-interface ValidatorResult {
-  passed: boolean
-  results: TestResult[]
-  score: number
-}
-
-function calcCleanCodeScore(code: string): number {
-  let score = 100
-  const lines = code.split('\n').filter(l => l.trim().length > 0)
-  if (lines.length > 30) score -= 20
-  else if (lines.length > 20) score -= 10
-  const allowed = new Set(['i','j','k','n','x','y','a','b'])
-  for (const m of (code.match(/\b(?:let|var|const)\s+([a-zA-Z_$][a-zA-Z0-9_$]*)\b/g) ?? [])) {
-    const name = m.split(/\s+/).pop()
-    if (name && name.length <= 2 && !allowed.has(name)) score -= 10
-  }
-  let maxDepth = 0, depth = 0
-  for (const ch of code) {
-    if (ch === '{') { depth++; if (depth > maxDepth) maxDepth = depth }
-    if (ch === '}') depth = Math.max(0, depth - 1)
-  }
-  if (maxDepth > 4) score -= 20
-  else if (maxDepth > 3) score -= 10
-  return Math.max(0, Math.min(100, score))
-}
-
-function buildFeedback(
-  status: string,
-  results: TestResult[],
-  lang: string
-): string {
-  if (status === 'syntax_error') {
-    return lang === 'python'
-      ? 'Ada kesalahan sintaks Python. Periksa indentasi dan penulisan kode.'
-      : 'Ada kesalahan sintaks. Periksa kurung kurawal {} dan tanda kurung () sudah berpasangan dengan benar.'
-  }
-  if (status === 'logic_error') {
-    const failed = results.find(r => !r.passed)
-    if (!failed?.actual) return 'Kode berjalan tapi tidak menghasilkan output. Pastikan ada return atau console.log.'
-    return `Output kamu "${failed.actual.slice(0, 100)}" tapi seharusnya "${failed.expected.slice(0, 100)}". Trace kodemu baris per baris.`
-  }
-  if (status === 'passed_dirty') return 'Quest selesai! Ada ruang untuk kode yang lebih bersih, perhatikan penamaan variabel dan struktur.'
-  if (status === 'passed_clean') return 'Luar biasa! Kode kamu bersih dan logikanya tepat. Wilayah berikutnya menantimu!'
-  return ''
-}
-
-function makeDomMock() {
-  const store: Record<string, unknown> = {}
-  const makeEl = (id = '') => ({
-    id, style: {}, innerHTML: '', textContent: '', value: '',
-    classList: {
-      _classes: new Set<string>(),
-      toggle(c: string) { 
-        if (this._classes.has(c)) this._classes.delete(c)
-        else this._classes.add(c)
-        store[id + '_' + c] = this._classes.has(c)
-        return this._classes.has(c)
-      },
-      add(c: string) { this._classes.add(c); store[id + '_' + c] = true },
-      remove(c: string) { this._classes.delete(c); store[id + '_' + c] = false },
-      contains(c: string) { return this._classes.has(c) },
-    },
-    addEventListener(ev: string, fn: () => void) { store['_ev_' + id + '_' + ev] = fn },
-    click() { const f = store['_ev_' + id + '_click'] as (() => void) | undefined; if (f) f() },
-    getAttribute(a: string) { return store[id + '_attr_' + a] ?? null },
-    setAttribute(a: string, v: unknown) { store[id + '_attr_' + a] = v },
-    children: [], childNodes: [],
-    appendChild() { return makeEl() },
-  })
-  return {
-    getElementById: (id: string) => makeEl(id),
-    querySelector: (sel: string) => makeEl(sel),
-    querySelectorAll: () => [],
-    createElement: (t: string) => makeEl(t),
-    body: { appendChild() { return makeEl() }, innerHTML: '', style: {} },
-    head: { appendChild() { return makeEl() } },
-  }
-}
-
-async function runJSValidator(userCode: string, validatorCode: string): Promise<ValidatorResult> {
-  const isSyntaxErr = (msg: string) =>
-    /SyntaxError|Unexpected token|Unexpected identifier|Invalid or unexpected/.test(msg)
-
-  const sandbox = {
-    Math, JSON, Array, Object, String, Number, Boolean, Date, RegExp, Set, Map,
-    parseInt, parseFloat, isNaN, isFinite, Infinity, NaN, undefined,
-    Promise,
-    document: makeDomMock(),
-    window: { location: { href: '' }, localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} } },
-    console: { log: () => {}, error: () => {}, warn: () => {}, info: () => {} },
-    setTimeout: (fn: () => void) => { try { fn() } catch {} return 0 },
-    clearTimeout: () => {},
-    __userCode__: userCode,
-    __result__: null as ValidatorResult | null,
-  }
-
-  try {
-    const ctx = vm.createContext(sandbox)
-    const runCode = `
-${validatorCode}
-try {
-  __result__ = validate(__userCode__);
-} catch(e) {
-  __result__ = { passed: false, results: [{ passed: false, input: 'validate()', actual: e.message, expected: '', error: e.message }], score: 0 };
-}
-`
-    vm.runInContext(runCode, ctx, { timeout: 15000 })
-    const r = ctx.__result__ as ValidatorResult | Promise<ValidatorResult> | null
-
-    if (r && typeof (r as Promise<ValidatorResult>).then === 'function') {
-      return await (r as Promise<ValidatorResult>)
-    }
-
-    if (r && typeof r === 'object' && 'passed' in r) return r as ValidatorResult
-    return { passed: false, results: [{ passed: false, input: '', actual: 'validator tidak mengembalikan hasil', expected: '', error: 'invalid result' }], score: 0 }
-  } catch (e: unknown) {
-    const msg = e instanceof Error ? e.message : String(e)
-    const isSyntax = isSyntaxErr(msg)
-    return {
-      passed: false,
-      results: [{ passed: false, input: 'load', actual: msg, expected: '', error: msg }],
-      score: 0,
-      ...(isSyntax ? { _syntaxError: true } : {}),
-    } as ValidatorResult & { _syntaxError?: boolean }
-  }
-}
-
-async function runPythonValidator(userCode: string, validatorCode: string): Promise<ValidatorResult> {
-  const tmpFile = join(tmpdir(), `sira_v_${randomBytes(8).toString('hex')}.py`)
-  try {
-    const script = `
-import json as __json__
-import sys
-
-${validatorCode}
-
-__user_code__ = ${JSON.stringify(userCode)}
-try:
-    __result__ = validate(__user_code__)
-    print(__json__.dumps(__result__, ensure_ascii=False))
-except Exception as __e__:
-    print(__json__.dumps({
-        "passed": False,
-        "results": [{"passed": False, "input": "validate()", "actual": str(__e__), "expected": "", "error": str(__e__)}],
-        "score": 0
-    }))
-`
-    await writeFile(tmpFile, script, 'utf8')
-    const pyCmd = process.platform === 'win32' ? 'python' : 'python3'
-    const { stdout, stderr } = await execAsync(`${pyCmd} "${tmpFile}"`, { timeout: 15000 })
-    const out = (stdout || stderr || '').trim()
-    const lines = out.split('\n').filter(l => l.trim())
-    for (let i = lines.length - 1; i >= 0; i--) {
-      try {
-        const parsed = JSON.parse(lines[i]) as ValidatorResult
-        if (parsed && typeof parsed === 'object' && 'passed' in parsed) return parsed
-      } catch { continue }
-    }
-    return { passed: false, results: [{ passed: false, input: '', actual: out || 'no output', expected: '', error: 'parse error' }], score: 0 }
-  } catch (e: unknown) {
-    const msg = e instanceof Error ? e.message : String(e)
-    return { passed: false, results: [{ passed: false, input: '', actual: msg, expected: '', error: msg }], score: 0 }
-  } finally {
-    await unlink(tmpFile).catch(() => {})
-  }
-}
+const MAX_CODE_LENGTH = 50_000
 
 async function updateStreak(
   admin: ReturnType<typeof createSupabaseAdminClient>,
@@ -240,19 +66,43 @@ export async function POST(request: NextRequest) {
   const admin = createSupabaseAdminClient()
 
   const body = await request.json().catch(() => null)
-  if (!body) return badRequest('Body tidak valid')
+  if (!body || typeof body !== 'object') return badRequest('Body tidak valid')
 
-  const { quest_id, submitted_code, hints_used_count = 0, duration_sec = 0 } = body
-  if (!quest_id || !submitted_code) return badRequest('quest_id dan submitted_code wajib diisi')
+  const { quest_id, submitted_code, hints_used_count = 0, duration_sec = 0 } = body as {
+    quest_id?: unknown
+    submitted_code?: unknown
+    hints_used_count?: unknown
+    duration_sec?: unknown
+  }
 
-  const { data: quest } = await supabase
+  if (typeof quest_id !== 'string' || !quest_id.trim()) {
+    return badRequest('quest_id wajib diisi')
+  }
+  if (typeof submitted_code !== 'string' || !submitted_code.trim()) {
+    return badRequest('submitted_code wajib diisi')
+  }
+  if (submitted_code.length > MAX_CODE_LENGTH) {
+    return badRequest('Kode melebihi batas maksimal 50.000 karakter')
+  }
+
+  const hintsUsed = typeof hints_used_count === 'number' && hints_used_count >= 0 ? Math.floor(hints_used_count) : 0
+  const durationSec = typeof duration_sec === 'number' && duration_sec >= 0 ? Math.floor(duration_sec) : 0
+
+  const { data: quest } = await admin
     .from('quests')
-    .select('exp_reward, language, validator_code')
+    .select('title, instructions, exp_reward, language, validator_code')
     .eq('id', quest_id)
     .single()
   if (!quest) return badRequest('Quest tidak ditemukan')
 
-  const q = quest as { exp_reward: number; language: string; validator_code: string | null }
+  const q = quest as {
+    title: string | null
+    instructions: string | null
+    exp_reward: number
+    language: string
+    validator_code: string | null
+  }
+  const language: SandboxLanguage = q.language === 'python' ? 'python' : 'javascript'
 
   const { data: priorPassed } = await supabase
     .from('quest_attempts')
@@ -264,41 +114,53 @@ export async function POST(request: NextRequest) {
   const isFirstPass = (priorPassed?.length ?? 0) === 0
   const hasCleanBefore = (priorPassed ?? []).some(a => a.status === 'passed_clean')
 
-  let vr: ValidatorResult & { _syntaxError?: boolean }
+  let vr: ValidatorResult
   if (!q.validator_code?.trim()) {
     vr = {
       passed: false,
       results: [{ passed: false, input: '', actual: 'Quest belum dikonfigurasi', expected: '', error: 'no validator' }],
-      score: 0
+      score: 0,
     }
-  } else if (q.language === 'python') {
-    vr = await runPythonValidator(submitted_code, q.validator_code)
   } else {
-    vr = await runJSValidator(submitted_code, q.validator_code) as ValidatorResult & { _syntaxError?: boolean }
+    vr = await validateQuestSubmission(language, submitted_code, q.validator_code)
   }
 
   const errorMsg = vr.results[0]?.error ?? ''
-  const isSyntaxError = (vr as { _syntaxError?: boolean })._syntaxError ||
-    (!vr.passed && /SyntaxError|Unexpected token|IndentationError|unexpected identifier/i.test(errorMsg))
+  const isSyntaxError = Boolean(
+    vr._syntaxError ||
+    (!vr.passed && /SyntaxError|Unexpected token|IndentationError|TabError|unexpected identifier|ExecutionTimeout/i.test(errorMsg))
+  )
 
-  let attemptStatus: 'syntax_error' | 'logic_error' | 'passed_dirty' | 'passed_clean'
+  const cleanAnalysis = analyzeCleanCode(submitted_code, language)
+  const cleanCodeScore = cleanAnalysis.score
+
+  let attemptStatus: AttemptFeedbackStatus
   if (isSyntaxError) {
     attemptStatus = 'syntax_error'
   } else if (!vr.passed) {
     attemptStatus = 'logic_error'
   } else {
-    const cs = calcCleanCodeScore(submitted_code)
-    attemptStatus = cs >= 80 ? 'passed_clean' : 'passed_dirty'
+    attemptStatus = cleanCodeScore >= 80 ? 'passed_clean' : 'passed_dirty'
   }
 
-  const cleanCodeScore = calcCleanCodeScore(submitted_code)
   const passed = attemptStatus === 'passed_clean' || attemptStatus === 'passed_dirty'
-  const socraticText = buildFeedback(attemptStatus, vr.results, q.language)
-  const baseReward = q.exp_reward ?? 100
+  const { feedback: socraticText, source: feedbackSource } = await generateSocraticFeedback({
+    userId: user.id,
+    questId: quest_id,
+    questTitle: q.title,
+    questInstructions: q.instructions,
+    language,
+    status: attemptStatus,
+    submittedCode: submitted_code,
+    testResults: vr.results,
+    cleanCodeScore,
+    cleanCodeIssues: cleanAnalysis.issues,
+  })
 
+  const baseReward = q.exp_reward ?? 100
   let expEarned = 0
   if (passed) {
-    if (isFirstPass) expEarned = hints_used_count === 0 ? baseReward * 2 : baseReward
+    if (isFirstPass) expEarned = hintsUsed === 0 ? baseReward * 2 : baseReward
     if (cleanCodeScore >= 80 && !hasCleanBefore) expEarned += 25
   }
 
@@ -311,14 +173,14 @@ export async function POST(request: NextRequest) {
       status: attemptStatus,
       correctness_score: vr.score,
       efficiency_score: cleanCodeScore,
-      speed_score: Math.max(0, 100 - Math.floor((duration_sec ?? 0) / 60) * 5),
+      speed_score: Math.max(0, 100 - Math.floor(durationSec / 60) * 5),
       final_score: passed ? Math.round((vr.score + cleanCodeScore) / 2) : 0,
       exp_earned: expEarned,
-      hints_used_count,
+      hints_used_count: hintsUsed,
       is_first_pass: isFirstPass && passed,
       execution_output: vr.results[0]?.actual ?? '',
       socratic_feedback: socraticText,
-      attempt_duration_sec: duration_sec ?? 0,
+      attempt_duration_sec: durationSec,
     })
     .select('id')
     .single()
@@ -328,8 +190,12 @@ export async function POST(request: NextRequest) {
     return serverError('Gagal menyimpan attempt.')
   }
 
-  let newLevel = 1, oldLevel = 1, newTotalExp = 0
-  let currentStreak = 0, longestStreak = 0, leveledUp = false
+  let newLevel = 1
+  let oldLevel = 1
+  let newTotalExp = 0
+  let currentStreak = 0
+  let longestStreak = 0
+  let leveledUp = false
 
   if (passed) {
     const { data: stats } = await admin
@@ -365,7 +231,7 @@ export async function POST(request: NextRequest) {
       weekly_exp: (s.weekly_exp ?? 0) + expEarned,
       quests_completed: nc,
       clean_code_avg: Math.round(newAvg * 100) / 100,
-      hints_used_total: (s.hints_used_total ?? 0) + hints_used_count,
+      hints_used_total: (s.hints_used_total ?? 0) + hintsUsed,
       last_active_date: new Date().toISOString().split('T')[0],
       current_streak: currentStreak,
       longest_streak: longestStreak,
@@ -378,7 +244,9 @@ export async function POST(request: NextRequest) {
     execution_output: vr.results[0]?.actual ?? '',
     test_results: vr.results,
     socratic_feedback: socraticText,
+    feedback_source: feedbackSource,
     clean_code_score: cleanCodeScore,
+    clean_code_issues: cleanAnalysis.issues,
     exp_earned: expEarned,
     new_total_exp: newTotalExp,
     new_level: newLevel,
