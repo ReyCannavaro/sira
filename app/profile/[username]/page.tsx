@@ -12,7 +12,7 @@ type WorkshopProject  = { id: string; title: string; description: string | null;
 export async function generateMetadata({ params }: { params: Promise<{ username: string }> }): Promise<Metadata> {
   const { username } = await params
   return {
-    title: `${username} — SIRA`,
+    title: username,
     description: `Profil ${username} di SIRA Academy`,
     robots: 'noindex',
   }

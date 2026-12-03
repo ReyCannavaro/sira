@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Pilih Hero Class — SIRA",
+  title: "Pilih Hero Class",
   description: "Pilih jalur belajarmu dan mulai petualangan coding di SIRA Academy.",
   robots: "noindex",
 };

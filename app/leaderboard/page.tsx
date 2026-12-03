@@ -1,6 +1,12 @@
+import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import LeaderboardClient from './LeaderboardClient'
+
+export const metadata: Metadata = {
+  title: 'Leaderboard',
+  description: 'Peringkat global learner SIRA berdasarkan total EXP.',
+}
 
 export default async function LeaderboardPage() {
   const supabase = await createSupabaseServerClient()

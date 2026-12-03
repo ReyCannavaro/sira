@@ -61,7 +61,7 @@ const jetbrainsMono = localFont({
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'),
   title: {
-    default: "SIRA — Socratic Interactive RPG Academy",
+    default: "SIRA | Socratic Interactive RPG Academy",
     template: "%s | SIRA Academy",
   },
   description:
@@ -82,7 +82,7 @@ export const metadata: Metadata = {
     locale: "id_ID",
     url: process.env.NEXT_PUBLIC_SITE_URL,
     siteName: "SIRA Academy",
-    title: "SIRA — Socratic Interactive RPG Academy",
+    title: "SIRA | Socratic Interactive RPG Academy",
     description:
       "Level Up Your Code, Conquer the Digital Map. Platform belajar koding gratis berbasis RPG.",
     images: [
@@ -118,7 +118,7 @@ export default function RootLayout({
       className={`${inter.variable} ${geistMono.variable} ${jetbrainsMono.variable}`}
       suppressHydrationWarning
     >
-      <body className="bg-abyss text-text-primary font-body antialiased">
+      <body className="bg-canvas text-text-primary font-body antialiased">
         {children}
       </body>
     </html>
